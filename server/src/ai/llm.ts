@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { getSettings } from '../settings';
 import { getMachine, MACHINES, type AgentStep, type AiAnswer, type EvidenceItem, type PriorityLevel, type TaskType } from '@dt/shared';
 import { liveAnalysis } from '../analysis/live';
 import { getState } from '../machines/stateStore';
@@ -96,7 +97,8 @@ function validSubmission(x: unknown): x is Submitted {
 }
 
 export function llmConfigured(): boolean {
-  if (process.env.AI_PROVIDER === 'rules') return false;
+  // The administrator's AI mode setting (default from AI_PROVIDER) can force rule-based answers.
+  if (getSettings().aiMode === 'rules') return false;
   return !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
 }
 

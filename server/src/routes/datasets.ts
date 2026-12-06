@@ -3,6 +3,7 @@ import { requirePermission } from '../auth/middleware';
 import { getDataset, listDatasets, deleteDataset } from '../datasets/repository';
 import { getDatasetPayload, invalidate } from '../datasets/analysis';
 import { ImportError, ImportRequest, importCsv, previewCsv } from '../datasets/import';
+import { audit } from '../audit';
 import { liveAnalysis } from '../analysis/live';
 
 export const datasetsRouter = Router();
@@ -34,6 +35,7 @@ datasetsRouter.delete('/datasets/:id', requirePermission('data:import'), (req, r
   }
   deleteDataset(d.id);
   invalidate(d.id);
+  audit(req.user, 'data.delete', { type: 'dataset', id: d.id }, `Deleted imported dataset ${d.name ?? d.id}`, { machineId: d.machineId });
   res.json({ deleted: d.id });
 });
 
@@ -54,7 +56,10 @@ datasetsRouter.post('/imports', bigJson, requirePermission('data:import'), (req,
     return;
   }
   try {
-    res.status(201).json(importCsv(parsed.data, req.user!));
+    const out = importCsv(parsed.data, req.user!);
+    audit(req.user, 'data.import', { type: 'dataset', id: out.datasetId }, `Imported ${out.rowsImported} rows of CSV data for ${parsed.data.machineId}`,
+      { machineId: parsed.data.machineId, rowsRead: out.rowsRead, rowsImported: out.rowsImported });
+    res.status(201).json(out);
   } catch (e) {
     if (e instanceof ImportError) res.status(400).json({ error: e.message, details: e.details });
     else throw e;

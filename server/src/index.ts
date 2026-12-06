@@ -2,7 +2,9 @@ import { createServer } from 'node:http';
 import { createApp } from './app';
 import { config } from './config';
 import { seedUsers, staffLoginEnabled } from './auth/users';
-import { simulator } from './simulation/engine';
+import { scenarioDirector, simulator } from './simulation/engine';
+import { recoverInterrupted } from './controls/service';
+import { getSettings, onSettingsChange } from './settings';
 import { attachRealtime } from './realtime';
 import { liveAnalysis } from './analysis/live';
 import { openDb } from './db';
@@ -11,8 +13,12 @@ import { ensureAnalyzed } from './datasets/analysis';
 import { alertEngine } from './alerts/engine';
 import { aiStatus } from './ai';
 
-seedUsers();
 openDb();
+seedUsers();
+recoverInterrupted();
+// The administrator's setting decides whether the automatic fault cycle runs.
+scenarioDirector.autoEnabled = getSettings().autoFaults;
+onSettingsChange((s) => { scenarioDirector.autoEnabled = s.autoFaults; });
 const seeded = seedDatasets();
 ensureAnalyzed();
 alertEngine.load();
@@ -34,7 +40,7 @@ server.listen(config.port, () => {
   console.log(`[api] listening on http://localhost:${config.port} (WebSocket /ws, tick ${simulator.tickMs} ms)`);
   const ai = aiStatus();
   console.log(`[api] AI assistant: ${ai.mode === 'llm' ? `language model ${ai.model}` : 'rule-based (no language model configured)'}`);
-  console.log(`[api] staff login ${staffLoginEnabled() ? 'enabled (demo accounts)' : 'disabled (set DEMO_STAFF_PASSWORD)'}`);
+  console.log(`[api] staff login ${staffLoginEnabled() ? 'enabled' : 'disabled (set DEMO_STAFF_PASSWORD, or ADMIN_EMAIL and ADMIN_PASSWORD)'}`);
 });
 
 const shutdown = () => {

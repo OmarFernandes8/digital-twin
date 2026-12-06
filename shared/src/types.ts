@@ -206,7 +206,9 @@ export type ServerMessage =
   | { type: 'hello'; tickMs: number; states: MachineRuntimeState[]; latest: MachineReading[]; health: LiveHealth[] }
   | { type: 'tick'; readings: MachineReading[]; states: MachineRuntimeState[]; health: LiveHealth[] }
   /** Alert counts changed; staff clients fetch the details through the API. */
-  | { type: 'alerts'; open: number; critical: number; changedAt: string };
+  | { type: 'alerts'; open: number; critical: number; changedAt: string }
+  /** Control requests changed; staff refetch them from the permission-checked API. */
+  | { type: 'controls'; changedAt: string };
 
 /** Live health and the newest findings for one machine, computed on the server each tick. */
 export interface LiveHealth {
@@ -239,4 +241,6 @@ export interface PublicUser {
   name: string;
   email: string;
   role: Role;
+  /** Machines the user may request controls for; null or absent means all. */
+  machineAccess?: string[] | null;
 }

@@ -11,6 +11,8 @@ import { readingsRouter } from './routes/readings';
 import { datasetsRouter } from './routes/datasets';
 import { maintenanceRouter } from './routes/maintenance';
 import { aiRouter } from './routes/ai';
+import { controlsRouter } from './routes/controls';
+import { scenariosRouter } from './routes/scenarios';
 
 export function createApp() {
   const app = express();
@@ -24,7 +26,7 @@ export function createApp() {
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', time: new Date().toISOString() });
   });
-  app.use('/api', readingsRouter, datasetsRouter, maintenanceRouter, aiRouter, siteRouter, authRouter, adminRouter);
+  app.use('/api', readingsRouter, datasetsRouter, maintenanceRouter, aiRouter, controlsRouter, scenariosRouter, siteRouter, authRouter, adminRouter);
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found' });
   });

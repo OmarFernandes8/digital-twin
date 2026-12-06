@@ -3,11 +3,15 @@ import assert from 'node:assert/strict';
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { seedUsers } from '../src/auth/users';
+import { openDb } from '../src/db';
 
 const PASSWORD = 'test-password';
 const app = createApp();
 
-before(() => seedUsers(PASSWORD));
+before(() => {
+  openDb(':memory:');
+  seedUsers(PASSWORD);
+});
 
 async function login(email: string): Promise<string> {
   const res = await request(app).post('/api/auth/login').send({ email, password: PASSWORD });

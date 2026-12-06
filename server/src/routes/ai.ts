@@ -11,6 +11,7 @@ import { getState } from '../machines/stateStore';
 import { computePriorities } from '../maintenance/priority';
 import { historicalReport, liveReport, ReportError } from '../reports/generate';
 import { getReport, listReports } from '../reports/repository';
+import { audit } from '../audit';
 import { renderReportPdf } from '../reports/pdf';
 
 export const aiRouter = Router();
@@ -65,7 +66,9 @@ aiRouter.post('/reports', requirePermission('ai:use'), async (req, res) => {
     const { machineId, source, datasetId, cursor, answerId } = p.data;
     if (source === 'historical') {
       if (!datasetId) throw new ReportError('Choose a dataset for a report on recorded data');
-      res.status(201).json(historicalReport(machineId, datasetId, cursor, req.user!));
+      const hr = historicalReport(machineId, datasetId, cursor, req.user!);
+      audit(req.user, 'report.create', { type: 'report', id: hr.id }, `Generated a report on recorded data for ${machineId}`, { machineId });
+      res.status(201).json(hr);
       return;
     }
     if (!allowAsk(req.user!.id)) {
@@ -76,6 +79,7 @@ aiRouter.post('/reports', requirePermission('ai:use'), async (req, res) => {
     const answer = kept && kept.userId === req.user!.id ? kept.answer : undefined;
     const report = await liveReport(machineId, req.user!, answer);
     if (answer) answer.reportId = report.id;
+    audit(req.user, 'report.create', { type: 'report', id: report.id }, `Generated a maintenance report for ${machineId}`, { machineId });
     res.status(201).json(report);
   } catch (e) {
     if (e instanceof ReportError) res.status(400).json({ error: e.message });

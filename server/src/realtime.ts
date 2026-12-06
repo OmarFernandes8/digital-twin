@@ -5,6 +5,7 @@ import { getStates, onStateChange } from './machines/stateStore';
 import type { Simulator } from './simulation/engine';
 import { liveAnalysis } from './analysis/live';
 import { alertEngine } from './alerts/engine';
+import { onControlsChange } from './controls/service';
 
 /**
  * Pushes readings and machine states to every connected browser over /ws.
@@ -37,6 +38,9 @@ export function attachRealtime(server: Server, sim: Simulator): WebSocketServer 
 
   // Alert counts only; the alerts themselves are on the permission-checked REST routes.
   alertEngine.onChange((c) => broadcast({ type: 'alerts', open: c.open, critical: c.critical, changedAt: new Date().toISOString() }));
+
+  // A change signal only; requests are fetched from the permission-checked REST routes.
+  onControlsChange(() => broadcast({ type: 'controls', changedAt: new Date().toISOString() }));
 
   // Drop connections that stop answering pings.
   const heartbeat = setInterval(() => {

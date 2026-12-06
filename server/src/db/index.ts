@@ -140,6 +140,71 @@ const MIGRATIONS: string[] = [
      report_json TEXT NOT NULL
    );
    CREATE INDEX reports_machine ON ai_reports(machine_id, created_at);`,
+  // 3: staff accounts, simulated control requests, approval decisions, audit history, settings (Phase 5)
+  `CREATE TABLE users (
+     id TEXT PRIMARY KEY,
+     name TEXT NOT NULL,
+     email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+     role TEXT NOT NULL CHECK (role IN ('operator','engineer','supervisor','admin')),
+     password_hash TEXT NOT NULL,
+     active INTEGER NOT NULL DEFAULT 1,
+     machine_access_json TEXT,
+     token_version INTEGER NOT NULL DEFAULT 0,
+     demo INTEGER NOT NULL DEFAULT 0,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL,
+     last_login_at TEXT,
+     created_by TEXT
+   );
+   CREATE TABLE control_requests (
+     id TEXT PRIMARY KEY,
+     machine_id TEXT NOT NULL,
+     action TEXT NOT NULL CHECK (action IN ('start','stop','pause','restart')),
+     reason TEXT NOT NULL,
+     status TEXT NOT NULL CHECK (status IN ('pending','approved','rejected','completed','cancelled','failed')),
+     requested_by TEXT NOT NULL,
+     requested_by_name TEXT NOT NULL,
+     requested_at TEXT NOT NULL,
+     state_at_request TEXT,
+     decided_by TEXT,
+     decided_by_name TEXT,
+     decided_at TEXT,
+     decision_comment TEXT,
+     completed_at TEXT,
+     result TEXT
+   );
+   CREATE INDEX control_status ON control_requests(status, requested_at);
+   CREATE INDEX control_machine ON control_requests(machine_id, requested_at);
+   CREATE TABLE approval_decisions (
+     id TEXT PRIMARY KEY,
+     request_id TEXT NOT NULL REFERENCES control_requests(id) ON DELETE CASCADE,
+     decision TEXT NOT NULL CHECK (decision IN ('approved','rejected')),
+     decider_id TEXT NOT NULL,
+     decider_name TEXT NOT NULL,
+     comment TEXT,
+     decided_at TEXT NOT NULL
+   );
+   CREATE TABLE audit_events (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     at TEXT NOT NULL,
+     actor_id TEXT,
+     actor_name TEXT NOT NULL,
+     actor_role TEXT NOT NULL,
+     action TEXT NOT NULL,
+     entity_type TEXT NOT NULL,
+     entity_id TEXT,
+     summary TEXT NOT NULL,
+     details_json TEXT
+   );
+   CREATE INDEX audit_at ON audit_events(at);
+   CREATE INDEX audit_actor ON audit_events(actor_id, at);
+   CREATE INDEX audit_entity ON audit_events(entity_type, entity_id);
+   CREATE TABLE settings (
+     key TEXT PRIMARY KEY,
+     value_json TEXT NOT NULL,
+     updated_at TEXT NOT NULL,
+     updated_by TEXT
+   );`,
 ];
 
 let db: DatabaseSync | null = null;

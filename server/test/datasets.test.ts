@@ -159,8 +159,13 @@ test('dataset API is public to read; imports need the data:import permission', a
   await request(app).get('/api/datasets/none').expect(404);
 
   await request(app).post('/api/imports/preview').send({ csv }).expect(401);
-  const operator = (await verifyCredentials('operator@demo.local', 'test-pass'))!;
-  const eng = (await verifyCredentials('engineer@demo.local', 'test-pass'))!;
+  const login = async (email: string) => {
+    const r = await verifyCredentials(email, 'test-pass');
+    assert.ok(r.ok);
+    return r.user;
+  };
+  const operator = await login('operator@demo.local');
+  const eng = await login('engineer@demo.local');
   await request(app).post('/api/imports/preview').set('Authorization', `Bearer ${issueToken(operator)}`).send({ csv }).expect(403);
   const tok = `Bearer ${issueToken(eng)}`;
   await request(app).post('/api/imports/preview').set('Authorization', tok).send({ csv }).expect(200);

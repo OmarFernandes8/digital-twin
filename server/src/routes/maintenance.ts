@@ -9,6 +9,7 @@ import { addNote, listNotes } from '../maintenance/notes';
 import { createTask, getTask, listTasks, updateTask } from '../maintenance/tasks';
 import { computePriorities, PRIORITY_RULES } from '../maintenance/priority';
 import { liveAnalysis } from '../analysis/live';
+import { audit } from '../audit';
 
 export const maintenanceRouter = Router();
 
@@ -61,7 +62,9 @@ maintenanceRouter.post('/alerts/report', requirePermission('problems:report'), (
     res.status(400).json({ error: 'Unknown machine' });
     return;
   }
-  res.status(201).json(alertEngine.createOperatorReport(p.data.machineId, p.data.description, p.data.severity, req.user!));
+  const created = alertEngine.createOperatorReport(p.data.machineId, p.data.description, p.data.severity, req.user!);
+  audit(req.user, 'alert.report', { type: 'alert', id: created.id }, `Reported a ${p.data.severity} problem on ${p.data.machineId}`, { machineId: p.data.machineId });
+  res.status(201).json(created);
 });
 
 const NoteBody = z.object({ text: Text });
@@ -78,6 +81,7 @@ maintenanceRouter.post('/alerts/:id/acknowledge', requirePermission('alerts:ackn
   }
   const updated = updateAlert(a.id, { status: 'acknowledged', acknowledgedBy: req.user!.name, acknowledgedAt: new Date().toISOString() });
   if (p.data.note) addNote('alert', a.id, req.user!, p.data.note);
+  audit(req.user, 'alert.acknowledge', { type: 'alert', id: a.id }, `Acknowledged alert ${a.id} on ${a.machineId}: ${a.title}`, { machineId: a.machineId });
   alertEngine.notify();
   res.json(updated);
 });
@@ -108,6 +112,7 @@ maintenanceRouter.post('/alerts/:id/resolve', requirePermission('alerts:acknowle
     ...(a.acknowledgedAt ? {} : { acknowledgedBy: req.user!.name, acknowledgedAt: now }),
   });
   alertEngine.forget(a.id);
+  audit(req.user, 'alert.resolve', { type: 'alert', id: a.id }, `Resolved alert ${a.id} on ${a.machineId}`, { machineId: a.machineId, resolution: p.data.resolution });
   alertEngine.notify();
   res.json(updated);
 });
@@ -119,6 +124,7 @@ maintenanceRouter.post('/alerts/:id/assign', requirePermission('maintenance:mana
   const a = alertOr404(req, res);
   if (!a) return;
   res.json(updateAlert(a.id, { assignedTo: p.data.userId }));
+  audit(req.user, 'alert.assign', { type: 'alert', id: a.id }, `${p.data.userId ? `Assigned alert ${a.id} to ${findUser(p.data.userId)?.name ?? p.data.userId}` : `Unassigned alert ${a.id}`}`, { machineId: a.machineId });
   alertEngine.notify();
 });
 
@@ -158,6 +164,7 @@ maintenanceRouter.post('/alerts/:id/task', requirePermission('maintenance:manage
     ...(task.assigneeId ? { assignedTo: task.assigneeId } : {}),
     ...(a.status === 'open' ? { status: 'acknowledged' as const, acknowledgedBy: req.user!.name, acknowledgedAt: new Date().toISOString() } : {}),
   });
+  audit(req.user, 'task.create', { type: 'task', id: task.id }, `Created task ${task.id} from alert ${a.id} on ${a.machineId}`, { machineId: a.machineId, alertId: a.id });
   alertEngine.notify();
   res.status(201).json(task);
 });
@@ -187,7 +194,9 @@ const NewTaskBody = z.object({
 maintenanceRouter.post('/tasks', requirePermission('maintenance:manage'), (req, res) => {
   const p = NewTaskBody.safeParse(req.body);
   if (!p.success) return bad(res, p.error);
-  res.status(201).json(createTask({ ...p.data, assigneeId: p.data.assigneeId ?? null, dueDate: p.data.dueDate ?? null, reportId: p.data.reportId ?? null }, req.user!.name));
+  const task = createTask({ ...p.data, assigneeId: p.data.assigneeId ?? null, dueDate: p.data.dueDate ?? null, reportId: p.data.reportId ?? null }, req.user!.name);
+  audit(req.user, 'task.create', { type: 'task', id: task.id }, `Created task ${task.id} for ${task.machineId}: ${task.title}`, { machineId: task.machineId, origin: task.origin });
+  res.status(201).json(task);
 });
 
 maintenanceRouter.get('/tasks/:id', requirePermission('maintenance:manage'), (req, res) => {
@@ -234,6 +243,12 @@ maintenanceRouter.patch('/tasks/:id', requirePermission('maintenance:manage'), (
     }
   }
   const updated = updateTask(t.id, patch)!;
+  if (updated.status !== t.status) {
+    audit(req.user, `task.${updated.status === 'in_progress' ? 'start' : updated.status === 'completed' ? 'complete' : updated.status === 'cancelled' ? 'cancel' : 'reopen'}`,
+      { type: 'task', id: t.id }, `Task ${t.id} on ${t.machineId}: ${t.status} → ${updated.status}`, { machineId: t.machineId });
+  } else if (p.data.assigneeId !== undefined && p.data.assigneeId !== t.assigneeId) {
+    audit(req.user, 'task.assign', { type: 'task', id: t.id }, `Task ${t.id} assigned to ${p.data.assigneeId ? findUser(p.data.assigneeId)?.name ?? p.data.assigneeId : 'nobody'}`, { machineId: t.machineId });
+  }
   // Completing the task resolves its alert, with the findings as the resolution.
   if (updated.status === 'completed' && updated.alertId) {
     const a = getAlert(updated.alertId);

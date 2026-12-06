@@ -5,3 +5,4 @@ export * from './thresholds';
 export * from './analysis';
 export * from './units';
 export * from './maintenance';
+export * from './controls';

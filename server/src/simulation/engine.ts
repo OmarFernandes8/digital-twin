@@ -8,7 +8,7 @@ import {
   type StoppedBehaviour,
 } from '@dt/shared';
 import { getState, setRpm, setScenario } from '../machines/stateStore';
-import { FAULT_SCENARIOS, ScenarioSchedule, type ActiveScenario } from './scenarios';
+import { FAULT_SCENARIOS, ScenarioDirector, ScenarioSchedule, type ActiveScenario, type ScenarioSource } from './scenarios';
 import { createRandom, type Random } from './random';
 
 /**
@@ -55,7 +55,7 @@ export interface SimulatorOptions {
   seed?: number;
   machines?: MachineConfig[];
   /** Simulated fault scenarios; none by default. */
-  scenarios?: ScenarioSchedule | null;
+  scenarios?: ScenarioSource | null;
 }
 
 type Listener = (readings: MachineReading[]) => void;
@@ -102,7 +102,7 @@ export class Simulator {
   private readonly listeners = new Set<Listener>();
   private seq = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
-  readonly scenarios: ScenarioSchedule | null;
+  readonly scenarios: ScenarioSource | null;
   private activeScenarioKey: string | null = null;
 
   constructor(opts: SimulatorOptions = {}) {
@@ -175,11 +175,13 @@ export class Simulator {
           let target = d.a * Math.pow(Math.max(src, 0), d.exponent ?? 1) + d.b + n;
           if (d.min !== undefined) target = Math.max(d.min, target);
           if (d.max !== undefined) target = Math.min(d.max, target);
+          const scaled = faults?.scenario.effects.find((e) => e.sensorKey === s.key && e.scale !== undefined);
+          if (scaled?.scale !== undefined) target *= 1 + (scaled.scale - 1) * faults!.factor;
           // Ease toward the target so a machine restarting from rest spins up smoothly.
           next = prev + (target - prev) * (1 - Math.exp(-1.5 * dt));
         } else {
-          const effect = faults?.scenario.effects.find((e) => e.sensorKey === s.key);
-          const mu = effect ? s.nominal + (effect.target - s.nominal) * faults!.factor : s.nominal;
+          const effect = faults?.scenario.effects.find((e) => e.sensorKey === s.key && e.target !== undefined);
+          const mu = effect ? s.nominal + (effect.target! - s.nominal) * faults!.factor : s.nominal;
           next = this.ou(prev, mu, theta, sd, dt);
           // Keep a settled value inside its normal band; values still converging (warming up, or under a
           // simulated fault) are not clamped.
@@ -257,13 +259,16 @@ export class Simulator {
 }
 
 /**
- * The site's simulator. Fault scenarios are on unless SIM_FAULTS=off; the first one starts
- * SIM_FAULT_START_SEC (default 60) seconds after the server starts.
+ * The site's simulator. The automatic fault cycle starts SIM_FAULT_START_SEC (default 60) seconds
+ * after the server starts and can be switched off with SIM_FAULTS=off or the administrator's
+ * setting; staff can also start a scenario from the selector.
  */
+export const scenarioDirector = new ScenarioDirector(
+  new ScenarioSchedule(FAULT_SCENARIOS, Date.now() + Number(process.env.SIM_FAULT_START_SEC ?? 60) * 1000),
+  process.env.SIM_FAULTS !== 'off',
+);
+
 export const simulator = new Simulator({
   tickMs: Number(process.env.SIM_TICK_MS ?? 2000),
-  scenarios:
-    process.env.SIM_FAULTS === 'off'
-      ? null
-      : new ScenarioSchedule(FAULT_SCENARIOS, Date.now() + Number(process.env.SIM_FAULT_START_SEC ?? 60) * 1000),
+  scenarios: scenarioDirector,
 });
