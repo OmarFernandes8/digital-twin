@@ -204,7 +204,9 @@ export interface ExternalReport {
 /** Messages pushed over the WebSocket at /ws. */
 export type ServerMessage =
   | { type: 'hello'; tickMs: number; states: MachineRuntimeState[]; latest: MachineReading[]; health: LiveHealth[] }
-  | { type: 'tick'; readings: MachineReading[]; states: MachineRuntimeState[]; health: LiveHealth[] };
+  | { type: 'tick'; readings: MachineReading[]; states: MachineRuntimeState[]; health: LiveHealth[] }
+  /** Alert counts changed; staff clients fetch the details through the API. */
+  | { type: 'alerts'; open: number; critical: number; changedAt: string };
 
 /** Live health and the newest findings for one machine, computed on the server each tick. */
 export interface LiveHealth {
@@ -226,6 +228,8 @@ export interface MachineRuntimeState {
   dataMode: DataMode;
   updatedAt: string;
   note?: string;
+  /** A simulated fault being injected for demonstration (simulation only). */
+  scenario?: { id: string; title: string; phase: 'developing' | 'present' | 'recovering' };
 }
 
 export type Role = 'visitor' | 'operator' | 'engineer' | 'supervisor' | 'admin';

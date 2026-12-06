@@ -64,6 +64,82 @@ const MIGRATIONS: string[] = [
      basis TEXT NOT NULL,
      context_json TEXT NOT NULL
    );`,
+  // 2: alerts, notes, maintenance tasks, AI reports (Phase 4)
+  `CREATE TABLE alerts (
+     id TEXT PRIMARY KEY,
+     machine_id TEXT NOT NULL,
+     sensor_key TEXT NOT NULL,
+     category TEXT NOT NULL,
+     severity TEXT NOT NULL CHECK (severity IN ('warning','critical')),
+     title TEXT NOT NULL,
+     message TEXT NOT NULL,
+     source TEXT NOT NULL CHECK (source IN ('simulation','operator')),
+     status TEXT NOT NULL CHECK (status IN ('open','acknowledged','resolved')),
+     active INTEGER NOT NULL,
+     created_at TEXT NOT NULL,
+     last_seen_at TEXT NOT NULL,
+     cleared_at TEXT,
+     occurrences INTEGER NOT NULL,
+     value REAL,
+     peak_value REAL,
+     unit TEXT NOT NULL,
+     evidence TEXT NOT NULL,
+     suggested_action TEXT NOT NULL,
+     acknowledged_by TEXT,
+     acknowledged_at TEXT,
+     assigned_to TEXT,
+     resolved_by TEXT,
+     resolved_at TEXT,
+     resolution TEXT,
+     task_id TEXT,
+     created_by TEXT
+   );
+   CREATE INDEX alerts_machine ON alerts(machine_id, status);
+   CREATE INDEX alerts_created ON alerts(created_at);
+   CREATE TABLE notes (
+     id TEXT PRIMARY KEY,
+     entity_type TEXT NOT NULL CHECK (entity_type IN ('alert','task')),
+     entity_id TEXT NOT NULL,
+     author_id TEXT NOT NULL,
+     author_name TEXT NOT NULL,
+     text TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   );
+   CREATE INDEX notes_entity ON notes(entity_type, entity_id);
+   CREATE TABLE maintenance_tasks (
+     id TEXT PRIMARY KEY,
+     machine_id TEXT NOT NULL,
+     title TEXT NOT NULL,
+     description TEXT NOT NULL,
+     type TEXT NOT NULL,
+     priority TEXT NOT NULL CHECK (priority IN ('low','medium','high','urgent')),
+     status TEXT NOT NULL CHECK (status IN ('open','in_progress','completed','cancelled')),
+     assignee_id TEXT,
+     alert_id TEXT,
+     report_id TEXT,
+     origin TEXT NOT NULL,
+     due_date TEXT,
+     created_by TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL,
+     started_at TEXT,
+     completed_at TEXT,
+     completed_by TEXT,
+     findings TEXT
+   );
+   CREATE INDEX tasks_machine ON maintenance_tasks(machine_id, status);
+   CREATE TABLE ai_reports (
+     id TEXT PRIMARY KEY,
+     machine_id TEXT NOT NULL,
+     title TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     created_by TEXT NOT NULL,
+     mode TEXT NOT NULL,
+     priority TEXT NOT NULL,
+     source TEXT NOT NULL,
+     report_json TEXT NOT NULL
+   );
+   CREATE INDEX reports_machine ON ai_reports(machine_id, created_at);`,
 ];
 
 let db: DatabaseSync | null = null;

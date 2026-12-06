@@ -69,3 +69,13 @@ export function onStateChange(listener: Listener): () => void {
 }
 
 resetStates();
+
+/** Marks (or clears) a simulated fault scenario on a machine. Emits a state change. */
+export function setScenario(id: string, scenario: MachineRuntimeState['scenario']): void {
+  const current = states.get(id);
+  if (!current) return;
+  const next: MachineRuntimeState = { ...current, scenario, updatedAt: new Date().toISOString() };
+  if (!scenario) delete next.scenario;
+  states.set(id, next);
+  for (const l of listeners) l(next);
+}

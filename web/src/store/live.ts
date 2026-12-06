@@ -14,6 +14,8 @@ interface LiveState {
   tickMs: number;
   status: StreamStatus;
   lastMessageAt: number | null;
+  /** Unresolved alert counts; the bell refetches details when changedAt moves. */
+  alerts: { open: number; critical: number; changedAt: string | null };
 }
 
 export const useLive = create<LiveState>(() => ({
@@ -23,7 +25,14 @@ export const useLive = create<LiveState>(() => ({
   tickMs: 2000,
   status: 'connecting',
   lastMessageAt: null,
+  alerts: { open: 0, critical: 0, changedAt: null },
 }));
+
+/** Loads the alert counts once (the stream only sends them when they change). */
+export async function loadAlertSummary() {
+  const c = await api<{ open: number; critical: number }>('/alerts/summary');
+  useLive.setState((s) => ({ alerts: { ...c, changedAt: s.alerts.changedAt ?? new Date().toISOString() } }));
+}
 
 function wsUrl(): string {
   const base = import.meta.env.VITE_API_URL as string | undefined;
@@ -74,6 +83,10 @@ export function connectLive(): () => void {
     };
     ws.onmessage = (ev) => {
       const msg = JSON.parse(ev.data as string) as ServerMessage;
+      if (msg.type === 'alerts') {
+        useLive.setState({ alerts: { open: msg.open, critical: msg.critical, changedAt: msg.changedAt } });
+        return;
+      }
       const states = Object.fromEntries(msg.states.map((s) => [s.id, s]));
       useSite.setState({ states, connection: 'online', lastSync: new Date().toISOString() });
       const health = Object.fromEntries((msg.health ?? []).map((h) => [h.machineId, h]));
@@ -85,6 +98,7 @@ export function connectLive(): () => void {
           lastMessageAt: Date.now(),
         });
         void loadHistory().catch(() => undefined);
+        void loadAlertSummary().catch(() => undefined);
       } else if (msg.readings.length) {
         useLive.setState((s) => ({
           health,

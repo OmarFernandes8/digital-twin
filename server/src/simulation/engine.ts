@@ -7,7 +7,8 @@ import {
   type SensorKind,
   type StoppedBehaviour,
 } from '@dt/shared';
-import { getState, setRpm } from '../machines/stateStore';
+import { getState, setRpm, setScenario } from '../machines/stateStore';
+import { FAULT_SCENARIOS, ScenarioSchedule, type ActiveScenario } from './scenarios';
 import { createRandom, type Random } from './random';
 
 /**
@@ -53,6 +54,8 @@ export interface SimulatorOptions {
   historySize?: number;
   seed?: number;
   machines?: MachineConfig[];
+  /** Simulated fault scenarios; none by default. */
+  scenarios?: ScenarioSchedule | null;
 }
 
 type Listener = (readings: MachineReading[]) => void;
@@ -99,12 +102,15 @@ export class Simulator {
   private readonly listeners = new Set<Listener>();
   private seq = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
+  readonly scenarios: ScenarioSchedule | null;
+  private activeScenarioKey: string | null = null;
 
   constructor(opts: SimulatorOptions = {}) {
     this.tickMs = opts.tickMs ?? 2000;
     this.historySize = opts.historySize ?? 450;
     this.rnd = createRandom(opts.seed);
     this.machines = opts.machines ?? MACHINES;
+    this.scenarios = opts.scenarios ?? null;
     for (const m of this.machines) {
       this.order.set(m.id, orderSensors(m.sensors));
       const running = getState(m.id)?.state === 'running';
@@ -121,7 +127,9 @@ export class Simulator {
 
   /** Advance every machine by dt seconds and record one reading each. */
   step(dtSec = this.tickMs / 1000, at = new Date()): MachineReading[] {
-    const readings = this.machines.map((m) => this.stepMachine(m, dtSec, at));
+    const active = this.scenarios?.at(at.getTime()) ?? null;
+    this.publishScenario(active);
+    const readings = this.machines.map((m) => this.stepMachine(m, dtSec, at, active));
     for (const l of this.listeners) l(readings);
     return readings;
   }
@@ -131,7 +139,19 @@ export class Simulator {
     return mu + (x - mu) * decay + sd * Math.sqrt(1 - decay * decay) * this.rnd.normal();
   }
 
-  private stepMachine(m: MachineConfig, dt: number, at: Date): MachineReading {
+  /** Exposes the running scenario on the machine's runtime state so every view can label it. */
+  private publishScenario(active: ActiveScenario | null): void {
+    const key = active ? `${active.scenario.id}:${active.phase}` : null;
+    if (key === this.activeScenarioKey) return;
+    const prevId = this.activeScenarioKey?.split(':')[0];
+    const prev = this.scenarios?.scenarios.find((x) => x.id === prevId);
+    if (prev && prev.id !== active?.scenario.id) setScenario(prev.machineId, undefined);
+    if (active) setScenario(active.scenario.machineId, { id: active.scenario.id, title: active.scenario.title, phase: active.phase });
+    this.activeScenarioKey = key;
+  }
+
+  private stepMachine(m: MachineConfig, dt: number, at: Date, active: ActiveScenario | null = null): MachineReading {
+    const faults = active && active.scenario.machineId === m.id ? active : null;
     const state = getState(m.id);
     const running = state?.state === 'running';
     const offline = state?.state === 'offline';
@@ -158,9 +178,12 @@ export class Simulator {
           // Ease toward the target so a machine restarting from rest spins up smoothly.
           next = prev + (target - prev) * (1 - Math.exp(-1.5 * dt));
         } else {
-          next = this.ou(prev, s.nominal, theta, sd, dt);
-          // Keep a settled value inside its normal band; values still converging (e.g. warming up) are not clamped.
-          if (prev >= s.normalMin && prev <= s.normalMax) next = Math.min(s.normalMax, Math.max(s.normalMin, next));
+          const effect = faults?.scenario.effects.find((e) => e.sensorKey === s.key);
+          const mu = effect ? s.nominal + (effect.target - s.nominal) * faults!.factor : s.nominal;
+          next = this.ou(prev, mu, theta, sd, dt);
+          // Keep a settled value inside its normal band; values still converging (warming up, or under a
+          // simulated fault) are not clamped.
+          if (!effect && prev >= s.normalMin && prev <= s.normalMax) next = Math.min(s.normalMax, Math.max(s.normalMin, next));
         }
       } else if (behaviour === 'zero') {
         next = prev * Math.exp(-COAST_DOWN * dt);
@@ -233,4 +256,14 @@ export class Simulator {
   }
 }
 
-export const simulator = new Simulator({ tickMs: Number(process.env.SIM_TICK_MS ?? 2000) });
+/**
+ * The site's simulator. Fault scenarios are on unless SIM_FAULTS=off; the first one starts
+ * SIM_FAULT_START_SEC (default 60) seconds after the server starts.
+ */
+export const simulator = new Simulator({
+  tickMs: Number(process.env.SIM_TICK_MS ?? 2000),
+  scenarios:
+    process.env.SIM_FAULTS === 'off'
+      ? null
+      : new ScenarioSchedule(FAULT_SCENARIOS, Date.now() + Number(process.env.SIM_FAULT_START_SEC ?? 60) * 1000),
+});

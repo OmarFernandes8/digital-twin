@@ -8,15 +8,21 @@ import { liveAnalysis } from './analysis/live';
 import { openDb } from './db';
 import { seedDatasets } from './datasets/seed';
 import { ensureAnalyzed } from './datasets/analysis';
+import { alertEngine } from './alerts/engine';
+import { aiStatus } from './ai';
 
 seedUsers();
 openDb();
 const seeded = seedDatasets();
 ensureAnalyzed();
+alertEngine.load();
 console.log(`[data] datasets ready: ${seeded.join(', ') || 'none'}`);
 
 // Analysis subscribes before the realtime stream so each broadcast carries fresh health.
-simulator.onTick((readings) => liveAnalysis.process(readings));
+simulator.onTick((readings) => {
+  liveAnalysis.process(readings);
+  alertEngine.process(readings, (id) => liveAnalysis.get(id));
+});
 const server = createServer(createApp());
 attachRealtime(server, simulator);
 
@@ -26,6 +32,8 @@ simulator.start();
 
 server.listen(config.port, () => {
   console.log(`[api] listening on http://localhost:${config.port} (WebSocket /ws, tick ${simulator.tickMs} ms)`);
+  const ai = aiStatus();
+  console.log(`[api] AI assistant: ${ai.mode === 'llm' ? `language model ${ai.model}` : 'rule-based (no language model configured)'}`);
   console.log(`[api] staff login ${staffLoginEnabled() ? 'enabled (demo accounts)' : 'disabled (set DEMO_STAFF_PASSWORD)'}`);
 });
 

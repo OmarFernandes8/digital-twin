@@ -1,0 +1,462 @@
+import {
+  DETECTOR_LABELS,
+  evaluateSensor,
+  getArea,
+  getMachine,
+  MACHINES,
+  type DetectorId,
+  type EvidenceItem,
+  type MachineConfig,
+  type SensorDefinition,
+} from '@dt/shared';
+import { simulator } from '../simulation/engine';
+import { liveAnalysis } from '../analysis/live';
+import { getState } from '../machines/stateStore';
+import { listAlerts } from '../alerts/repository';
+import { listTasks } from '../maintenance/tasks';
+import { computePriorities, PRIORITY_RULES } from '../maintenance/priority';
+import { listDatasets } from '../datasets/repository';
+import { getDatasetPayload } from '../datasets/analysis';
+import { rulesFor, type Direction } from './knowledge';
+
+/**
+ * Data tools for the assistant. Each returns plain JSON for the model (or the rule
+ * engine) plus evidence items built directly from the stored values, so what the
+ * user sees as evidence never passes through a language model.
+ */
+
+export interface ToolResult {
+  data: unknown;
+  evidence: EvidenceItem[];
+}
+
+export class ToolInputError extends Error {}
+
+const fmt = (v: number | null | undefined, d = 2) => (v === null || v === undefined ? '—' : Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(d));
+const withUnit = (s: SensorDefinition, v: number | null | undefined) => `${fmt(v, s.decimals)}${s.unit ? ` ${s.unit}` : ''}`;
+const clock = (iso: string) => new Date(iso).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+
+export function limitsText(s: SensorDefinition): string {
+  const t = s.thresholds;
+  const parts = [`normal ${fmt(s.normalMin, s.decimals)}–${fmt(s.normalMax, s.decimals)}${s.unit ? ` ${s.unit}` : ''}`];
+  if (t?.warnHigh !== undefined) parts.push(`warning above ${fmt(t.warnHigh, s.decimals)}`);
+  if (t?.critHigh !== undefined) parts.push(`critical above ${fmt(t.critHigh, s.decimals)}`);
+  if (t?.warnLow !== undefined) parts.push(`warning below ${fmt(t.warnLow, s.decimals)}`);
+  if (t?.critLow !== undefined) parts.push(`critical below ${fmt(t.critLow, s.decimals)}`);
+  return parts.join(', ');
+}
+
+export function requireMachine(id: unknown): MachineConfig {
+  const m = typeof id === 'string' ? getMachine(id.trim().toUpperCase()) : undefined;
+  if (!m) throw new ToolInputError(`Unknown machine "${String(id)}". Valid IDs: ${MACHINES.map((x) => x.id).join(', ')}`);
+  return m;
+}
+
+function sourceOf(m: MachineConfig, s: SensorDefinition): 'SIMULATION' {
+  void m;
+  void s;
+  return 'SIMULATION';
+}
+
+/* ------------------------------------------------------------------ tools */
+
+export function listMachinesTool(): ToolResult {
+  const data = MACHINES.map((m) => {
+    const st = getState(m.id);
+    const h = liveAnalysis.get(m.id);
+    const alerts = listAlerts({ status: 'unresolved', machineId: m.id });
+    return {
+      id: m.id,
+      name: m.name,
+      type: m.typeLabel,
+      area: getArea(m.areaId)?.name,
+      state: st?.state,
+      dataMode: st?.dataMode,
+      healthScore: h?.score ?? null,
+      unresolvedAlerts: alerts.length,
+      simulatedFault: st?.scenario ? `${st.scenario.title} (${st.scenario.phase})` : null,
+    };
+  });
+  return { data, evidence: [] };
+}
+
+export function machineStatusTool(machineId: unknown): ToolResult {
+  const m = requireMachine(machineId);
+  const st = getState(m.id);
+  const r = simulator.latest(m.id);
+  const h = liveAnalysis.get(m.id);
+  const evidence: EvidenceItem[] = [];
+  const sensors = m.sensors.map((s) => {
+    const v = r?.values[s.key] ?? null;
+    const level = evaluateSensor(s, v, r?.state);
+    const outside = typeof v === 'number' && (v > s.normalMax || (r?.state === 'running' && v < s.normalMin));
+    const flags = h?.findings.filter((f) => f.sensorKey === s.key) ?? [];
+    if (r && (outside || flags.length || level === 'warning' || level === 'critical')) {
+      evidence.push({
+        machineId: m.id,
+        sensorKey: s.key,
+        label: s.label,
+        value: withUnit(s, v),
+        reference: limitsText(s),
+        when: clock(r.ts),
+        source: sourceOf(m, s),
+      });
+    }
+    return {
+      key: s.key,
+      label: s.label,
+      unit: s.unit || '(unit not specified)',
+      value: v,
+      normalRange: [s.normalMin, s.normalMax],
+      thresholds: s.thresholds ?? null,
+      thresholdLevel: level,
+      outsideNormalBand: outside,
+      flags: flags.map((f) => f.message),
+      note: s.unitNote ?? null,
+    };
+  });
+  if (h && h.score !== null) {
+    evidence.push({
+      machineId: m.id,
+      sensorKey: null,
+      label: 'Health score',
+      value: `${h.score}/100 (${h.status})`,
+      reference: h.components.length ? h.components.map((c) => `${c.label} −${c.penalty}`).join('; ') : 'no penalties',
+      when: r ? clock(r.ts) : '—',
+      source: 'SIMULATION',
+    });
+  }
+  return {
+    data: {
+      machine: { id: m.id, name: m.name, type: m.typeLabel, description: m.description, ratedSpeedRpm: m.nominalRpm, area: getArea(m.areaId)?.name },
+      dataMode: st?.dataMode ?? 'SIMULATION',
+      dataModeNote: 'Live values are generated by the site simulation, not measured by physical sensors.',
+      operatingState: st?.state,
+      simulatedFault: st?.scenario
+        ? `A simulated fault scenario is being injected on this machine for demonstration: "${st.scenario.title}" (${st.scenario.phase}). The readings reflect this injected fault.`
+        : null,
+      readingTime: r?.ts ?? null,
+      sensors,
+      health: h ? { score: h.score, status: h.status, anomalyRatePercent: Math.round(h.anomalyRate * 1000) / 10, components: h.components } : null,
+      currentFlags: h?.findings ?? [],
+    },
+    evidence,
+  };
+}
+
+interface TrendStat {
+  key: string;
+  label: string;
+  unit: string;
+  n: number;
+  first: number;
+  last: number;
+  min: number;
+  max: number;
+  mean: number;
+  /** Least-squares slope, per minute. */
+  slopePerMin: number;
+  /** Change over the window as a share of the sensor's normal band width. */
+  changeVsBand: number;
+}
+
+export function trendStats(m: MachineConfig, minutes: number): { from: string | null; to: string | null; stats: TrendStat[] } {
+  const ticks = Math.max(5, Math.round((minutes * 60_000) / simulator.tickMs));
+  const rows = simulator.recent(m.id, ticks);
+  const stats: TrendStat[] = [];
+  for (const s of m.sensors) {
+    const pts = rows.map((r) => ({ t: new Date(r.ts).getTime() / 60_000, v: r.values[s.key] })).filter((p): p is { t: number; v: number } => typeof p.v === 'number');
+    if (pts.length < 3) continue;
+    const n = pts.length;
+    const mt = pts.reduce((a, p) => a + p.t, 0) / n;
+    const mv = pts.reduce((a, p) => a + p.v, 0) / n;
+    const sxx = pts.reduce((a, p) => a + (p.t - mt) ** 2, 0);
+    const slope = sxx ? pts.reduce((a, p) => a + (p.t - mt) * (p.v - mv), 0) / sxx : 0;
+    const span = pts[n - 1].t - pts[0].t;
+    stats.push({
+      key: s.key,
+      label: s.label,
+      unit: s.unit,
+      n,
+      first: pts[0].v,
+      last: pts[n - 1].v,
+      min: Math.min(...pts.map((p) => p.v)),
+      max: Math.max(...pts.map((p) => p.v)),
+      mean: mv,
+      slopePerMin: slope,
+      changeVsBand: (slope * span) / (s.normalMax - s.normalMin || 1),
+    });
+  }
+  return { from: rows[0]?.ts ?? null, to: rows[rows.length - 1]?.ts ?? null, stats };
+}
+
+export function sensorTrendsTool(machineId: unknown, minutes: unknown): ToolResult {
+  const m = requireMachine(machineId);
+  const mins = Math.min(15, Math.max(1, Number(minutes) || 10));
+  const { from, to, stats } = trendStats(m, mins);
+  const evidence: EvidenceItem[] = [];
+  for (const t of stats) {
+    if (Math.abs(t.changeVsBand) < 0.5) continue;
+    const s = m.sensors.find((x) => x.key === t.key)!;
+    evidence.push({
+      machineId: m.id,
+      sensorKey: t.key,
+      label: `${t.label} trend`,
+      value: `${withUnit(s, t.first)} → ${withUnit(s, t.last)} (${t.slopePerMin >= 0 ? '+' : ''}${fmt(t.slopePerMin, 3)}/min)`,
+      reference: limitsText(s),
+      when: from && to ? `${clock(from)} to ${clock(to)}` : '—',
+      source: 'SIMULATION',
+    });
+  }
+  return {
+    data: {
+      machineId: m.id,
+      windowMinutes: mins,
+      from,
+      to,
+      note: '"changeVsBand" is the fitted change over the window divided by the width of the normal band.',
+      sensors: stats.map((t) => ({ ...t, first: +fmt(t.first, 4), last: +fmt(t.last, 4), min: +fmt(t.min, 4), max: +fmt(t.max, 4), mean: +fmt(t.mean, 4), slopePerMin: +t.slopePerMin.toFixed(4), changeVsBand: +t.changeVsBand.toFixed(2) })),
+    },
+    evidence,
+  };
+}
+
+export function anomalyHistoryTool(machineId: unknown): ToolResult {
+  const m = requireMachine(machineId);
+  const events = liveAnalysis.recentEvents(300).filter((e) => e.machineId === m.id);
+  const bySensor: Record<string, number> = {};
+  for (const e of events) bySensor[e.finding.sensorKey] = (bySensor[e.finding.sensorKey] ?? 0) + 1;
+  const unresolved = listAlerts({ status: 'unresolved', machineId: m.id });
+  const resolved = listAlerts({ status: 'resolved', machineId: m.id, limit: 5 });
+  const evidence: EvidenceItem[] = unresolved.map((a) => ({
+    machineId: m.id,
+    sensorKey: a.sensorKey.startsWith('*') ? null : a.sensorKey,
+    label: `Alert ${a.id}: ${a.title}`,
+    value: a.value === null ? a.category : `${fmt(a.peakValue)}${a.unit ? ` ${a.unit}` : ''} peak, ${a.occurrences} readings`,
+    reference: a.evidence,
+    when: `${clock(a.createdAt)}${a.active ? ', still present' : `, cleared ${a.clearedAt ? clock(a.clearedAt) : ''}`}`,
+    source: a.source === 'operator' ? 'REPORTED' : 'SIMULATION',
+  }));
+  return {
+    data: {
+      machineId: m.id,
+      recentFlagsBySensor: bySensor,
+      latestFlags: events.slice(0, 10).map((e) => ({ ts: e.ts, detector: DETECTOR_LABELS[e.finding.detector as DetectorId] ?? e.finding.detector, severity: e.finding.severity, message: e.finding.message })),
+      unresolvedAlerts: unresolved.map((a) => ({ id: a.id, title: a.title, severity: a.severity, status: a.status, active: a.active, createdAt: a.createdAt, lastSeenAt: a.lastSeenAt, peakValue: a.peakValue, unit: a.unit, evidence: a.evidence, source: a.source })),
+      recentlyResolvedAlerts: resolved.map((a) => ({ id: a.id, title: a.title, resolvedAt: a.resolvedAt, resolution: a.resolution })),
+    },
+    evidence,
+  };
+}
+
+export interface HistoricalSensorChange {
+  key: string;
+  label: string;
+  unit: string;
+  baselineMean: number;
+  recentMean: number;
+  changePercent: number;
+  recentFlags: number;
+}
+
+export function historicalSummary(m: MachineConfig) {
+  return listDatasets(m.id).map((d) => {
+    const p = getDatasetPayload(d.id)!;
+    const n = p.rows.length;
+    const from = p.stats.recentFrom;
+    const recentIdx = new Set(p.rows.slice(from).map((r) => r.i));
+    const changes: HistoricalSensorChange[] = [];
+    for (const key of d.sensors) {
+      const s = m.sensors.find((x) => x.key === key);
+      const base = p.stats.context?.baselines[key];
+      if (!s || !base) continue;
+      const vals = p.rows.slice(from).map((r) => r.values[key]).filter((v): v is number => typeof v === 'number');
+      if (!vals.length) continue;
+      const recentMean = vals.reduce((a, v) => a + v, 0) / vals.length;
+      let recentFlags = 0;
+      for (const [i, fs] of Object.entries(p.findings)) if (recentIdx.has(Number(i)) && fs.some((f) => f.sensorKey === key)) recentFlags++;
+      changes.push({ key, label: s.label, unit: s.unit, baselineMean: base.mean, recentMean, changePercent: base.mean ? ((recentMean - base.mean) / Math.abs(base.mean)) * 100 : 0, recentFlags });
+    }
+    return {
+      dataset: d,
+      readings: n,
+      overallRate: p.stats.overallRate,
+      recentRate: p.stats.recentRate,
+      byDetector: p.stats.byDetector,
+      basis: p.stats.basis,
+      finalHealth: p.health[n - 1]?.score ?? null,
+      changes,
+      reports: p.reports,
+    };
+  });
+}
+
+export function historicalEvidenceTool(machineId: unknown): ToolResult {
+  const m = requireMachine(machineId);
+  const sets = historicalSummary(m);
+  const evidence: EvidenceItem[] = [];
+  for (const h of sets) {
+    evidence.push({
+      machineId: m.id,
+      sensorKey: null,
+      label: `Readings flagged in ${h.dataset.name}`,
+      value: `${(h.overallRate * 100).toFixed(2)}% overall, ${(h.recentRate * 100).toFixed(2)}% in the last 15%`,
+      reference: `Rule-based detectors; baseline: ${h.basis}`,
+      when: `${h.readings.toLocaleString()} recorded readings`,
+      source: 'HISTORICAL',
+    });
+    for (const c of h.changes) {
+      if (Math.abs(c.changePercent) < 10) continue;
+      evidence.push({
+        machineId: m.id,
+        sensorKey: c.key,
+        label: `${c.label}, end of record vs baseline`,
+        value: `${fmt(c.recentMean, 3)} vs ${fmt(c.baselineMean, 3)}${c.unit ? ` ${c.unit}` : ''} (${c.changePercent >= 0 ? '+' : ''}${c.changePercent.toFixed(0)}%)`,
+        reference: 'Mean of the last 15% of the record vs the first 25% (baseline)',
+        when: h.dataset.name,
+        source: 'HISTORICAL',
+      });
+    }
+  }
+  if (m.priorAnalysis) {
+    evidence.push({
+      machineId: m.id,
+      sensorKey: null,
+      label: 'Previous analysis (reported)',
+      value: `${m.priorAnalysis.recentAnomalyPercent}% recent anomalies; ${m.priorAnalysis.mainEvidence}`,
+      reference: `${m.priorAnalysis.method}; priority "${m.priorAnalysis.maintenancePriority}"`,
+      when: 'Earlier project analysis',
+      source: 'REPORTED',
+    });
+  }
+  return {
+    data: {
+      machineId: m.id,
+      datasets: sets.map((h) => ({
+        id: h.dataset.id,
+        name: h.dataset.name,
+        notes: h.dataset.notes,
+        readings: h.readings,
+        flaggedPercentOverall: +(h.overallRate * 100).toFixed(2),
+        flaggedPercentLast15: +(h.recentRate * 100).toFixed(2),
+        flagsByDetector: h.byDetector,
+        baseline: h.basis,
+        healthAtEndOfRecord: h.finalHealth,
+        sensorChanges: h.changes.map((c) => ({ ...c, baselineMean: +fmt(c.baselineMean, 4), recentMean: +fmt(c.recentMean, 4), changePercent: +c.changePercent.toFixed(1) })),
+        externalReports: h.reports.map((r) => ({ recordings: `${r.startRef}-${r.endRef}`, source: r.source, status: r.status, summary: r.summary, causes: r.causes })),
+      })),
+      previousAnalysis: m.priorAnalysis ? { ...m.priorAnalysis, note: 'Reported by the previous analysis; not recomputed by this site.' } : null,
+    },
+    evidence,
+  };
+}
+
+export function prioritiesTool(): ToolResult {
+  const list = computePriorities((id) => liveAnalysis.get(id));
+  return { data: { rules: PRIORITY_RULES, ranking: list }, evidence: [] };
+}
+
+export function maintenanceHistoryTool(machineId: unknown): ToolResult {
+  const m = requireMachine(machineId);
+  const active = listTasks({ machineId: m.id, status: 'active' });
+  const done = listTasks({ machineId: m.id, status: 'completed', limit: 5 });
+  return {
+    data: {
+      machineId: m.id,
+      openTasks: active.map((t) => ({ id: t.id, title: t.title, type: t.type, priority: t.priority, status: t.status, createdAt: t.createdAt })),
+      recentlyCompleted: done.map((t) => ({ id: t.id, title: t.title, completedAt: t.completedAt, findings: t.findings })),
+    },
+    evidence: [],
+  };
+}
+
+export function possibleCausesTool(machineId: unknown, sensorKey: unknown, direction: unknown): ToolResult {
+  const m = requireMachine(machineId);
+  const s = m.sensors.find((x) => x.key === sensorKey);
+  if (!s) throw new ToolInputError(`${m.id} has no sensor "${String(sensorKey)}". Sensors: ${m.sensors.map((x) => x.key).join(', ')}`);
+  const d: Direction = direction === 'low' ? 'low' : 'high';
+  const rule = rulesFor(m, s, d);
+  return { data: { machineId: m.id, sensor: s.label, direction: d, causes: rule.causes, actions: rule.actions, note: 'Engineering rule base: possibilities to check, not a diagnosis.' }, evidence: [] };
+}
+
+/* ------------------------------------------------------- tool registry */
+
+export interface ToolSpec {
+  name: string;
+  description: string;
+  input_schema: { type: 'object'; properties: Record<string, unknown>; required: string[]; additionalProperties: false };
+  run: (input: Record<string, unknown>) => ToolResult;
+}
+
+const machineIdProp = { type: 'string', description: `Machine ID, one of ${MACHINES.map((m) => m.id).join(', ')}` };
+
+export const TOOLS: ToolSpec[] = [
+  {
+    name: 'list_machines',
+    description: 'List every machine on the site with its type, area, operating state, live health score, unresolved alert count and any simulated fault scenario. Use it to identify machines named in the question.',
+    input_schema: { type: 'object', properties: {}, required: [], additionalProperties: false },
+    run: () => listMachinesTool(),
+  },
+  {
+    name: 'get_machine_status',
+    description: 'Latest live reading of one machine: every sensor with value, unit, normal range, thresholds and current anomaly flags, plus the documented health score and its penalties. Live values come from the simulation.',
+    input_schema: { type: 'object', properties: { machine_id: machineIdProp }, required: ['machine_id'], additionalProperties: false },
+    run: (i) => machineStatusTool(i.machine_id),
+  },
+  {
+    name: 'get_sensor_trends',
+    description: 'Trend statistics for each sensor of a machine over the last few minutes of the live stream: first, last, min, max, mean and the fitted slope per minute.',
+    input_schema: {
+      type: 'object',
+      properties: { machine_id: machineIdProp, minutes: { type: 'integer', description: 'Window in minutes, 1–15 (default 10)' } },
+      required: ['machine_id'],
+      additionalProperties: false,
+    },
+    run: (i) => sensorTrendsTool(i.machine_id, i.minutes),
+  },
+  {
+    name: 'get_anomaly_history',
+    description: 'Recent anomaly flags on the live stream and the machine’s unresolved and recently resolved alerts.',
+    input_schema: { type: 'object', properties: { machine_id: machineIdProp }, required: ['machine_id'], additionalProperties: false },
+    run: (i) => anomalyHistoryTool(i.machine_id),
+  },
+  {
+    name: 'get_historical_evidence',
+    description: 'Evidence from recorded datasets attached to the machine (wind turbine and PRONOSTIA data): share of readings flagged overall and in the last 15% of the record, change of each sensor vs the baseline, AI incident reports from the source file, and any previously reported analysis.',
+    input_schema: { type: 'object', properties: { machine_id: machineIdProp }, required: ['machine_id'], additionalProperties: false },
+    run: (i) => historicalEvidenceTool(i.machine_id),
+  },
+  {
+    name: 'get_maintenance_priorities',
+    description: 'Site-wide maintenance priority ranking with the documented scoring rules and the reasons for each machine.',
+    input_schema: { type: 'object', properties: {}, required: [], additionalProperties: false },
+    run: () => prioritiesTool(),
+  },
+  {
+    name: 'get_maintenance_history',
+    description: 'Open maintenance tasks and recently completed work for a machine.',
+    input_schema: { type: 'object', properties: { machine_id: machineIdProp }, required: ['machine_id'], additionalProperties: false },
+    run: (i) => maintenanceHistoryTool(i.machine_id),
+  },
+  {
+    name: 'get_possible_causes',
+    description: 'The engineering rule base for a symptom: possible causes and inspection actions when a sensor of a machine reads high or low. Use it to ground the causes you mention.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        machine_id: machineIdProp,
+        sensor_key: { type: 'string', description: 'Sensor key as returned by get_machine_status' },
+        direction: { type: 'string', enum: ['high', 'low'] },
+      },
+      required: ['machine_id', 'sensor_key', 'direction'],
+      additionalProperties: false,
+    },
+    run: (i) => possibleCausesTool(i.machine_id, i.sensor_key, i.direction),
+  },
+];
+
+export function runTool(name: string, input: Record<string, unknown>): ToolResult {
+  const tool = TOOLS.find((t) => t.name === name);
+  if (!tool) throw new ToolInputError(`Unknown tool ${name}`);
+  return tool.run(input ?? {});
+}
