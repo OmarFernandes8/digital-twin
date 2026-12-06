@@ -6,9 +6,14 @@ import { useRole } from '../../store/auth';
 
 /** Client-side gate for UX only. The API enforces the same permission. */
 export function RequirePermission({ permission, children }: { permission: Permission; children: ReactNode }) {
+  return <RequirePermissionAny permissions={[permission]}>{children}</RequirePermissionAny>;
+}
+
+/** Allows the page when the role holds any of the permissions. */
+export function RequirePermissionAny({ permissions, children }: { permissions: Permission[]; children: ReactNode }) {
   const role = useRole();
-  if (can(role, permission)) return <>{children}</>;
-  const allowed = (PERMISSIONS[permission] as readonly string[]).map((r) => ROLE_LABELS[r as keyof typeof ROLE_LABELS]);
+  if (permissions.some((p) => can(role, p))) return <>{children}</>;
+  const allowed = [...new Set(permissions.flatMap((p) => PERMISSIONS[p] as readonly string[]))].map((r) => ROLE_LABELS[r as keyof typeof ROLE_LABELS]);
   return (
     <div className="grid min-h-[50vh] place-items-center">
       <div className="panel max-w-md p-8 text-center">

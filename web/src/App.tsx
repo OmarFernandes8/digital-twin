@@ -7,7 +7,9 @@ import { Login } from './pages/Login';
 import { Profile } from './pages/Profile';
 import { Staff } from './pages/Staff';
 import { HistoricalData, ReplayPage } from './pages/HistoricalData';
-import { Control, NotFound } from './pages/Placeholders';
+import { NotFound } from './pages/Placeholders';
+import { Control } from './pages/Control';
+import { Audit } from './pages/Audit';
 import { AiCenter } from './pages/AiCenter';
 import { Comparison } from './pages/Comparison';
 import { Maintenance } from './pages/Maintenance';
@@ -27,6 +29,7 @@ export default function App() {
           <Route path="compare" element={<Comparison />} />
           <Route path="maintenance" element={<Maintenance />} />
           <Route path="control" element={<Control />} />
+          <Route path="audit" element={<Audit />} />
           <Route path="staff" element={<Staff />} />
           <Route path="profile" element={<Profile />} />
           <Route path="*" element={<NotFound />} />

@@ -6,6 +6,7 @@ import { useRole } from '../../store/auth';
 import { useLive } from '../../store/live';
 import { dateTime, mx } from '../../lib/maintenance';
 import { AlertStatusChip, SeverityChip } from '../maintenance/Bits';
+import { cx } from '../../lib/controls';
 
 /** Notification panel: counts for everyone, alert details for staff with alerts:view. */
 export function AlertBell() {
@@ -15,6 +16,13 @@ export function AlertBell() {
   const [alerts, setAlerts] = useState<Alert[] | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const canView = can(role, 'alerts:view');
+  const approver = can(role, 'control:approve');
+  const controlsChangedAt = useLive((s) => s.controlsChangedAt);
+  const [approvals, setApprovals] = useState(0);
+  useEffect(() => {
+    if (!show || !approver) return;
+    cx.summary().then((s) => setApprovals(s.pending - s.mine)).catch(() => setApprovals(0));
+  }, [show, approver, controlsChangedAt]);
 
   useEffect(() => {
     if (!show || !canView) return;
@@ -46,6 +54,11 @@ export function AlertBell() {
             <div className="panel-title">Alerts</div>
             <div className="text-xs text-slate-400">{open} unresolved · <span className={critical ? 'text-red-300' : ''}>{critical} critical</span></div>
           </div>
+          {approver && approvals > 0 && (
+            <Link to="/control" onClick={() => setShow(false)} className="mt-2 block rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-xs text-yellow-100 hover:border-warn">
+              {approvals} control request{approvals > 1 ? 's' : ''} waiting for your approval
+            </Link>
+          )}
           {!canView ? (
             <p className="mt-3 text-xs text-slate-400">Alert details are available to staff. {role === 'visitor' && <Link to="/login" className="text-accent hover:underline" onClick={() => setShow(false)}>Sign in</Link>}</p>
           ) : (

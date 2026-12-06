@@ -16,6 +16,8 @@ interface LiveState {
   lastMessageAt: number | null;
   /** Unresolved alert counts; the bell refetches details when changedAt moves. */
   alerts: { open: number; critical: number; changedAt: string | null };
+  /** Moves whenever a control request changes; staff views refetch from the API. */
+  controlsChangedAt: string | null;
 }
 
 export const useLive = create<LiveState>(() => ({
@@ -26,6 +28,7 @@ export const useLive = create<LiveState>(() => ({
   status: 'connecting',
   lastMessageAt: null,
   alerts: { open: 0, critical: 0, changedAt: null },
+  controlsChangedAt: null,
 }));
 
 /** Loads the alert counts once (the stream only sends them when they change). */
@@ -85,6 +88,10 @@ export function connectLive(): () => void {
       const msg = JSON.parse(ev.data as string) as ServerMessage;
       if (msg.type === 'alerts') {
         useLive.setState({ alerts: { open: msg.open, critical: msg.critical, changedAt: msg.changedAt } });
+        return;
+      }
+      if (msg.type === 'controls') {
+        useLive.setState({ controlsChangedAt: msg.changedAt });
         return;
       }
       const states = Object.fromEntries(msg.states.map((s) => [s.id, s]));

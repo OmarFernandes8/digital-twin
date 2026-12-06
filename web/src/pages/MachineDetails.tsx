@@ -6,7 +6,6 @@ import { useSite } from '../store/site';
 import { useLive } from '../store/live';
 import { MachineViewer } from '../three/MachineViewer';
 import { DataModeBadge, StatePill } from '../components/ui/badges';
-import { PhasePanel } from '../components/ui/PhasePanel';
 import { KpiCard } from '../components/live/KpiCard';
 import { SensorChart } from '../components/live/SensorChart';
 import { BreachList, ThresholdBadge, UpdatedAgo } from '../components/live/StatusBits';
@@ -17,6 +16,7 @@ import { FindingList, HealthBadge, HealthCard } from '../components/health/Healt
 import { MachineAiPanel, MachineMaintenancePanel } from '../components/maintenance/MachinePanels';
 import { ScenarioChip } from '../components/maintenance/Bits';
 import { DatasetReplay } from '../components/replay/DatasetReplay';
+import { MachineControlPanel } from '../components/controls/Controls';
 
 type LiveEvent = { machineId: string; ts: string; finding: LiveHealth['findings'][number] };
 
@@ -351,14 +351,7 @@ export function MachineDetails() {
       {tab === 'Agentic AI Analysis' && <MachineAiPanel machine={machine} />}
       {tab === 'Maintenance' && <MachineMaintenancePanel machine={machine} />}
       {tab === 'Historical Data' && <MachineHistory machine={machine} />}
-      {tab === 'Machine Controls' && (
-        <PhasePanel phase={5} title="Simulated machine controls" items={[
-          'Start, Stop, Pause and Restart in simulation mode only',
-          'Operator requests with supervisor approval',
-          'Every action recorded in the audit history',
-          'No commands to physical equipment or PLCs',
-        ]} />
-      )}
+      {tab === 'Machine Controls' && <MachineControlPanel machine={machine} />}
 
       <p className="text-center text-xs text-slate-600">
         <Link to="/machines" className="hover:text-slate-400">All machines</Link>

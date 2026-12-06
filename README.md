@@ -26,13 +26,15 @@ simulated, permission-controlled machine operations.
 ```bash
 npm install
 npm run dev        # API on :4000, web on http://localhost:5173
-npm test           # server tests (permissions, simulation, WebSocket, datasets, health, alerts, assistant, reports)
+npm test           # server tests (permissions, simulation, WebSocket, datasets, health, alerts, assistant, reports, controls, users, audit)
 npm run build      # production build of web and server
 ```
 
 Development demo staff accounts (password `demo1234`, development only):
 `operator@demo.local`, `engineer@demo.local`, `supervisor@demo.local`, `admin@demo.local`.
-In production, staff login stays disabled unless `DEMO_STAFF_PASSWORD` is set (see `.env.example`).
+The demo operator may request controls for MT-001, CV-001, PM-001, CP-001 and GB-001 only, to show machine-level access.
+In production, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` to create a first administrator; demo accounts exist only while
+`DEMO_STAFF_PASSWORD` is set (see `.env.example`).
 
 ## Development phases
 
@@ -42,8 +44,100 @@ In production, staff login stays disabled unless `DEMO_STAFF_PASSWORD` is set (s
 | 2 | Simulation engine, WebSocket stream, live KPI cards, charts, threshold checks, bearing test rig | **Done** |
 | 3 | CSV import, wind turbine + PRONOSTIA replay, historical playback, health scores, heatmap, anomaly detection | **Done** |
 | 4 | Agentic AI assistant, alerts, reports (PDF), comparison, maintenance tasks | **Done** |
-| 5 | Simulated controls, approval workflow, database-backed users and roles, audit log | Planned |
+| 5 | Simulated controls, approval workflow, database-backed users and roles, audit log | **Done** |
 | 6 | Testing, performance, public deployment | Planned |
+
+## Phase 5 notes
+
+**Simulated machine control.** Operators, supervisors and administrators can request Start, Stop, Pause or Restart from a machine's
+*Machine Controls* tab or the *Machine Control* page. A confirmation dialog asks for a reason. Nothing changes until a supervisor or
+administrator **other than the requester** approves (four-eyes rule). Approval changes only the simulated machine state, so the 3D
+view, dashboards and readings follow it. **No command is ever sent to physical equipment or a PLC.** Restart stops the simulated machine,
+then runs it again after a few seconds (`SIM_RESTART_DELAY_MS`, default 8000).
+
+- **Statuses:**
+  - Pending.
+  - Approved (while a restart is being applied).
+  - Completed.
+  - Rejected (a reason is required).
+  - Cancelled.
+  - Not applied (`failed`): the machine's state changed before approval, so the action no longer made sense.
+- **Valid actions:**
+  - Start from stopped or paused.
+  - Stop from running or paused.
+  - Pause from running.
+  - Restart from running, paused or stopped.
+  - An offline machine accepts nothing.
+- **One open request per machine** at a time.
+- Approvers see a pending count on the *Machine Control* menu item and in the notification panel. Pages update through a change
+  signal on the WebSocket; the requests themselves are fetched from permission-checked REST routes.
+- The AI assistant can recommend a stop but has no tool that creates or approves control requests.
+- Every page with controls shows an **emergency response information** panel stating that the website is not an emergency stop. No
+  button on the site is presented as one.
+- Machine operating states are held in server memory, like the rest of the simulation, and return to their initial values when the
+  server restarts. Requests and decisions stay in the database. A restart that was in progress when the server stopped is marked "not applied".
+
+**Users and roles in the database.** Staff accounts are in the `users` table with bcrypt password hashes.
+
+- **Demo accounts:**
+  - Created when `DEMO_STAFF_PASSWORD` is set (always in development).
+  - Deactivated automatically when it is not set, so a production deployment never keeps a known password.
+- **First administrator:** `ADMIN_EMAIL` and `ADMIN_PASSWORD` create one, if that email does not exist yet.
+- **What administrators can do** (*Staff Management*):
+  - Create accounts.
+  - Change roles.
+  - Deactivate or reactivate accounts.
+  - Restrict an operator to particular machines.
+  - Reset passwords.
+- **What is protected:**
+  - Nobody can change their own role or deactivate themselves.
+  - The last active administrator cannot be removed.
+- **Session revocation:** changing a role, deactivating an account or changing a password signs the user out everywhere. The token carries
+  an account version that the server checks on every request.
+- **Lockout:** sign-in locks for 15 minutes after 5 failed attempts for an email.
+- **Own password:** staff can change it on their *Profile*.
+- **Enforcement:** permissions are always checked by the API; the web client only hides what a role cannot use.
+
+| Role | Can do in Phase 5 |
+|---|---|
+| Operator | Request controls for permitted machines, see own requests, report problems |
+| Maintenance Engineer | Run demonstration scenarios (no control requests) |
+| Supervisor | Request, approve and reject controls, run scenarios, read the audit history and staff activity |
+| Administrator | Everything above, plus users, roles, machine access and system settings |
+
+**Audit history.** The `audit_events` table is append-only. It records:
+- sign-ins and failed sign-ins;
+- password changes;
+- user and settings changes;
+- every control request, decision and result;
+- alert acknowledgements, assignments and resolutions;
+- task creation and status changes;
+- data imports and deletions;
+- reports;
+- scenario starts and stops.
+
+*Audit & Activity* (supervisors and administrators) filters by action group, machine, person or text. It also shows each person's last
+sign-in, last action and number of actions in the past 7 days.
+
+**Scenario selector.** Engineers, supervisors and administrators can inject one of nine simulated conditions, including the five
+listed in the project brief:
+- rising motor winding temperature (MT-001);
+- elevated turbine vibration (WT-001);
+- falling pump discharge pressure (PM-001);
+- increasing compressor vibration (CP-001);
+- excessive conveyor motor current (CV-001).
+
+A run develops over 90 s, holds for 10 minutes and recovers over 90 s. It can be stopped early, and recovery then starts. A manual
+run takes precedence over the automatic cycle. Turbine vibration RMS is computed from shaft speed, so the scenario scales that computed
+value instead of replacing it. These are demonstration conditions, labelled as simulated wherever they appear.
+
+**System settings** (administrators):
+- Turn the automatic fault cycle on or off.
+- Choose the AI mode: language model when configured, or rule-based only.
+
+**Database tables added:** `users`, `control_requests`, `approval_decisions`, `audit_events`, `settings`. The project keeps SQLite
+(`node:sqlite`) rather than PostgreSQL or Supabase: one file, no external service to run, and enough for a demonstration site. The
+data access code is plain SQL, so it can be moved to PostgreSQL later.
 
 ## Phase 4 notes
 
