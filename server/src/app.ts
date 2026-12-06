@@ -8,19 +8,21 @@ import { siteRouter } from './routes/site';
 import { authRouter } from './routes/auth';
 import { adminRouter } from './routes/admin';
 import { readingsRouter } from './routes/readings';
+import { datasetsRouter } from './routes/datasets';
 
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet({ contentSecurityPolicy: false }));
   app.use(cors({ origin: config.isProduction ? config.corsOrigins : true }));
-  app.use(express.json({ limit: '1mb' }));
+  // Imports carry the CSV in the body and use their own larger limit.
+  app.use((req, res, next) => (req.path.startsWith('/api/imports') ? next() : express.json({ limit: '1mb' })(req, res, next)));
   app.use(authenticate);
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', time: new Date().toISOString() });
   });
-  app.use('/api', readingsRouter, siteRouter, authRouter, adminRouter);
+  app.use('/api', readingsRouter, datasetsRouter, siteRouter, authRouter, adminRouter);
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found' });
   });

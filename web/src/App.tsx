@@ -6,6 +6,7 @@ import { MachineDetails } from './pages/MachineDetails';
 import { Login } from './pages/Login';
 import { Profile } from './pages/Profile';
 import { Staff } from './pages/Staff';
+import { HistoricalData, ReplayPage } from './pages/HistoricalData';
 import { AiCenter, Comparison, Control, Maintenance, NotFound } from './pages/Placeholders';
 
 export default function App() {
@@ -17,6 +18,8 @@ export default function App() {
           <Route index element={<SiteOverview />} />
           <Route path="machines" element={<MachinesIndex />} />
           <Route path="machines/:id" element={<MachineDetails />} />
+          <Route path="data" element={<HistoricalData />} />
+          <Route path="data/:id" element={<ReplayPage />} />
           <Route path="ai" element={<AiCenter />} />
           <Route path="compare" element={<Comparison />} />
           <Route path="maintenance" element={<Maintenance />} />

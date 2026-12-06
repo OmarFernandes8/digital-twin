@@ -5,10 +5,12 @@ import { useLive } from '../store/live';
 import { formatValue } from '../lib/sensors';
 import { ThresholdBadge } from '../components/live/StatusBits';
 import { DataModeBadge, StatePill } from '../components/ui/badges';
+import { HealthBadge } from '../components/health/HealthBits';
 
 export function MachinesIndex() {
   const { machines, states, areas } = useSite();
   const latest = useLive((s) => s.latest);
+  const health = useLive((s) => s.health);
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       <div>
@@ -38,7 +40,8 @@ export function MachinesIndex() {
                     ))}
                   </dl>
                   <div className="mt-3 flex items-center justify-between gap-2">
-                    <div className="flex gap-1.5">
+                    <div className="flex flex-wrap gap-1.5">
+                      <HealthBadge score={health[m.id]?.score} status={health[m.id]?.status} compact />
                       <ThresholdBadge machine={m} reading={latest[m.id]} />
                       {st && <DataModeBadge mode={st.dataMode} />}
                     </div>

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { MachineReading, ServerMessage } from '@dt/shared';
+import type { LiveHealth, MachineReading, ServerMessage } from '@dt/shared';
 import { api } from '../lib/api';
 import { useSite } from './site';
 
@@ -9,6 +9,8 @@ const HISTORY_CAP = 450;
 interface LiveState {
   latest: Record<string, MachineReading>;
   history: Record<string, MachineReading[]>;
+  /** Health score and findings of the latest simulated reading, computed on the server. */
+  health: Record<string, LiveHealth>;
   tickMs: number;
   status: StreamStatus;
   lastMessageAt: number | null;
@@ -17,6 +19,7 @@ interface LiveState {
 export const useLive = create<LiveState>(() => ({
   latest: {},
   history: {},
+  health: {},
   tickMs: 2000,
   status: 'connecting',
   lastMessageAt: null,
@@ -73,15 +76,18 @@ export function connectLive(): () => void {
       const msg = JSON.parse(ev.data as string) as ServerMessage;
       const states = Object.fromEntries(msg.states.map((s) => [s.id, s]));
       useSite.setState({ states, connection: 'online', lastSync: new Date().toISOString() });
+      const health = Object.fromEntries((msg.health ?? []).map((h) => [h.machineId, h]));
       if (msg.type === 'hello') {
         useLive.setState({
           tickMs: msg.tickMs,
           latest: Object.fromEntries(msg.latest.map((r) => [r.machineId, r])),
+          health,
           lastMessageAt: Date.now(),
         });
         void loadHistory().catch(() => undefined);
       } else if (msg.readings.length) {
         useLive.setState((s) => ({
+          health,
           latest: { ...s.latest, ...Object.fromEntries(msg.readings.map((r) => [r.machineId, r])) },
           history: append(s.history, msg.readings),
           lastMessageAt: Date.now(),

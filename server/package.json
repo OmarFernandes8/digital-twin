@@ -4,10 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "tsx watch --disable-warning=ExperimentalWarning src/index.ts",
     "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node20 --packages=external --alias:@dt/shared=../shared/src/index.ts --outfile=dist/index.js",
-    "start": "node dist/index.js",
-    "test": "tsx --test test/*.test.ts",
+    "start": "node --disable-warning=ExperimentalWarning dist/index.js",
+    "test": "tsx --disable-warning=ExperimentalWarning --test test/*.test.ts",
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {

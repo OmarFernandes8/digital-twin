@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Boxes, FlaskConical, History } from 'lucide-react';
-import type { MachineConfig, MachineReading, SensorDefinition } from '@dt/shared';
+import type { DatasetSummary, LiveHealth, MachineConfig, MachineReading, SensorDefinition } from '@dt/shared';
 import { useSite } from '../store/site';
 import { useLive } from '../store/live';
 import { MachineViewer } from '../three/MachineViewer';
@@ -11,6 +11,98 @@ import { KpiCard } from '../components/live/KpiCard';
 import { SensorChart } from '../components/live/SensorChart';
 import { BreachList, ThresholdBadge, UpdatedAgo } from '../components/live/StatusBits';
 import { formatRange, MODE_META } from '../lib/format';
+import { api } from '../lib/api';
+import { datasetApi } from '../lib/datasets';
+import { FindingList, HealthBadge, HealthCard } from '../components/health/HealthBits';
+import { DatasetReplay } from '../components/replay/DatasetReplay';
+
+type LiveEvent = { machineId: string; ts: string; finding: LiveHealth['findings'][number] };
+
+/** Live health from the server plus a running list of flags on this machine's simulated readings. */
+function LiveHealthPanel({ machine }: { machine: MachineConfig }) {
+  const health = useLive((s) => s.health[machine.id]);
+  const [events, setEvents] = useState<LiveEvent[]>([]);
+  useEffect(() => {
+    let alive = true;
+    setEvents([]);
+    api<LiveEvent[]>('/anomalies/live?limit=300').then((l) => alive && setEvents(l.filter((e) => e.machineId === machine.id).slice(0, 30)), () => undefined);
+    const unsub = useLive.subscribe((s, prev) => {
+      const h = s.health[machine.id];
+      if (!h || h === prev.health[machine.id] || !h.findings.length || h.ts === prev.health[machine.id]?.ts) return;
+      setEvents((list) => [...h.findings.map((finding) => ({ machineId: machine.id, ts: h.ts!, finding })), ...list].slice(0, 30));
+    });
+    return () => {
+      alive = false;
+      unsub();
+    };
+  }, [machine.id]);
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <HealthCard
+        title="Current health (simulated stream)"
+        machine={machine}
+        score={health?.score ?? null}
+        status={health?.status ?? 'unavailable'}
+        anomalyRate={health?.anomalyRate ?? 0}
+        rateLabel="of the last 5 minutes of readings flagged"
+        components={health?.components ?? []}
+        findings={health?.findings ?? []}
+        footer={<p className="text-[11px] text-slate-500">Computed on the server for each simulated reading against the catalogue baselines. It describes the simulation, not a physical machine.</p>}
+      />
+      <div className="panel space-y-3 p-4">
+        <div className="panel-title">Recent anomaly flags (simulated stream)</div>
+        {events.length ? (
+          <ul className="max-h-[460px] space-y-2 overflow-y-auto pr-1">
+            {events.map((e, i) => (
+              <li key={`${e.ts}-${i}`}>
+                <div className="mb-0.5 font-mono text-[10px] text-slate-500">{new Date(e.ts).toLocaleTimeString([], { hour12: false })}</div>
+                <FindingList findings={[e.finding]} machine={machine} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-slate-400">No readings flagged in the recent stream. Flags appear here when a reading crosses a limit, moves far from its baseline or trends away from it.</p>
+        )}
+        <p className="text-[11px] text-slate-500">An anomaly flag means a reading looks unusual. It is not a confirmed fault.</p>
+      </div>
+    </div>
+  );
+}
+
+function MachineHistory({ machine }: { machine: MachineConfig }) {
+  const [list, setList] = useState<DatasetSummary[] | null>(null);
+  const [selected, setSelected] = useState<string>('');
+  useEffect(() => {
+    setList(null);
+    datasetApi.list(machine.id).then((l) => {
+      setList(l);
+      setSelected(l[0]?.id ?? '');
+    }, () => setList([]));
+  }, [machine.id]);
+  if (!list) return <div className="panel p-6 text-sm text-slate-400">Loading datasets…</div>;
+  if (!list.length) {
+    return (
+      <div className="panel p-6 text-sm text-slate-400">
+        No historical dataset is attached to {machine.id}. Its dashboard shows the simulated stream only.{' '}
+        <Link to="/data" className="text-accent hover:underline">Import a CSV</Link> (engineers and administrators) to replay recorded data here.
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-4">
+      {list.length > 1 && (
+        <label className="flex items-center gap-2 text-sm text-slate-400">
+          Dataset
+          <select className="input w-auto py-1.5" value={selected} onChange={(e) => setSelected(e.target.value)}>
+            {list.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.rowCount.toLocaleString()} readings)</option>)}
+          </select>
+        </label>
+      )}
+      {selected && <DatasetReplay datasetId={selected} machine={machine} />}
+    </div>
+  );
+}
 
 const TABS = [
   'Overview',
@@ -108,6 +200,7 @@ export function MachineDetails() {
   const [tab, setTab] = useState<Tab>('Overview');
   const [windowSec, setWindowSec] = useState(300);
   const reading = useLive((s) => (id ? s.latest[id] : undefined));
+  const liveHealth = useLive((s) => (id ? s.health[id] : undefined));
   const history = useLive((s) => (id ? s.history[id] : undefined)) ?? EMPTY;
   const tickMs = useLive((s) => s.tickMs);
   const windowed = useMemo(() => history.slice(-Math.ceil((windowSec * 1000) / tickMs)), [history, windowSec, tickMs]);
@@ -142,6 +235,7 @@ export function MachineDetails() {
         </div>
         <div className="flex flex-wrap gap-2">
           {state && <StatePill state={state.state} />}
+          <HealthBadge score={liveHealth?.score} status={liveHealth?.status} />
           <ThresholdBadge machine={machine} reading={reading} />
           <DataModeBadge mode={mode} long />
         </div>
@@ -185,7 +279,7 @@ export function MachineDetails() {
               <div className="panel p-4">
                 <div className="panel-title">Threshold check</div>
                 <div className="mt-2"><BreachList machine={machine} reading={reading} /></div>
-                <p className="mt-2 text-[11px] text-slate-500">Compares the latest reading with configured limits. The documented health score is added in Phase 3.</p>
+                <p className="mt-2 text-[11px] text-slate-500">Compares the latest reading with configured limits. See Health &amp; Anomalies for the health score and its breakdown.</p>
               </div>
               <div className="panel p-4">
                 <div className="panel-title">Data source</div>
@@ -194,7 +288,7 @@ export function MachineDetails() {
                   <div key={d.name} className="mt-2 rounded-lg border border-ink-600 bg-ink-900/60 p-2.5 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium text-white">{d.name}</span>
-                      <span className="chip shrink-0 border-ink-500 text-slate-400">{d.status === 'planned' ? 'Replay in Phase 3' : 'Imported'}</span>
+                      <button className="chip shrink-0 border-electric/50 text-blue-300 hover:bg-electric/10" onClick={() => setTab('Historical Data')}>Replay</button>
                     </div>
                     <p className="mt-1 text-slate-400">{d.description}</p>
                     {d.readings && <p className="mt-1 font-mono text-slate-500">{d.readings.toLocaleString()} records</p>}
@@ -241,13 +335,14 @@ export function MachineDetails() {
             </div>
             <div className="mt-3"><BreachList machine={machine} reading={reading} /></div>
           </div>
+          <LiveHealthPanel machine={machine} />
           <PriorAnalysisCard machine={machine} />
-          <PhasePanel phase={3} title="Health score and anomaly detection" items={[
-            'Documented, machine-specific health score calculation',
-            'Rule-based threshold and trend anomaly checks',
-            'Isolation Forest integration for the wind turbines',
-            'Explanation of why each reading was flagged',
-          ]} />
+          {machine.datasets.length > 0 && (
+            <div className="panel p-4 text-sm text-slate-300">
+              Recorded data for this machine can be replayed with its health score and flags in{' '}
+              <button className="text-accent hover:underline" onClick={() => setTab('Historical Data')}>Historical Data</button>.
+            </div>
+          )}
         </div>
       )}
       {tab === 'Agentic AI Analysis' && (
@@ -265,14 +360,7 @@ export function MachineDetails() {
           'Linked alerts and maintenance tasks',
         ]} />
       )}
-      {tab === 'Historical Data' && (
-        <PhasePanel phase={3} title="Historical data and playback" items={[
-          machine.datasets.length ? `Replay of: ${machine.datasets.map((d) => d.name).join('; ')}` : 'CSV import for this machine',
-          'Play, pause, timeline slider and speed controls',
-          'All charts and the 3D view follow one playback timestamp',
-          'Original time values preserved and labelled as historical',
-        ]} />
-      )}
+      {tab === 'Historical Data' && <MachineHistory machine={machine} />}
       {tab === 'Machine Controls' && (
         <PhasePanel phase={5} title="Simulated machine controls" items={[
           'Start, Stop, Pause and Restart in simulation mode only',

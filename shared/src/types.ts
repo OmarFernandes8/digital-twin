@@ -156,10 +156,66 @@ export interface MachineReading {
   values: Record<string, number | null>;
 }
 
+/** How a dataset's time column is interpreted. */
+export type TimeBasis = 'elapsed_seconds' | 'recording' | 'timestamp';
+
+export interface DatasetSummary {
+  id: string;
+  machineId: string;
+  name: string;
+  origin: 'seed' | 'import';
+  sourceFile: string;
+  timeBasis: TimeBasis;
+  /** Seconds between recordings, when the time column is a recording number. */
+  intervalSeconds: number | null;
+  rowCount: number;
+  /** Machine sensor keys present in the dataset. */
+  sensors: string[];
+  notes: string[];
+  createdAt: string;
+  createdBy: string | null;
+}
+
+export interface DatasetRow {
+  i: number;
+  /** Seconds since the first row (elapsed / recording) or epoch milliseconds (timestamp). */
+  t: number;
+  /** Original identifier, e.g. the PRONOSTIA recording number. */
+  ref: number | null;
+  values: Record<string, number | null>;
+  /** Labels supplied with the data, kept as provided. */
+  labels?: Record<string, string | number>;
+}
+
+/** Report attached to a dataset period, e.g. the PRONOSTIA AI incident reports. */
+export interface ExternalReport {
+  id: string;
+  datasetId: string;
+  startRef: number;
+  endRef: number;
+  source: string;
+  status: string;
+  summary: string;
+  causes: string[];
+  actions: string[];
+  evidence: Record<string, number>;
+}
+
 /** Messages pushed over the WebSocket at /ws. */
 export type ServerMessage =
-  | { type: 'hello'; tickMs: number; states: MachineRuntimeState[]; latest: MachineReading[] }
-  | { type: 'tick'; readings: MachineReading[]; states: MachineRuntimeState[] };
+  | { type: 'hello'; tickMs: number; states: MachineRuntimeState[]; latest: MachineReading[]; health: LiveHealth[] }
+  | { type: 'tick'; readings: MachineReading[]; states: MachineRuntimeState[]; health: LiveHealth[] };
+
+/** Live health and the newest findings for one machine, computed on the server each tick. */
+export interface LiveHealth {
+  machineId: string;
+  score: number | null;
+  status: 'normal' | 'warning' | 'critical' | 'unavailable';
+  anomalyRate: number;
+  components: Array<{ key: string; label: string; penalty: number; reason: string }>;
+  findings: Array<{ detector: string; sensorKey: string; severity: 'warning' | 'critical'; value: number; reference: number; message: string }>;
+  ts: string | null;
+}
 
 /** Runtime state held by the server: the single authoritative machine state. */
 export interface MachineRuntimeState {

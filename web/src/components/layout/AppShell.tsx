@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Boxes, Bot, GitCompareArrows, Wrench, Power, Users, LayoutGrid, Lock, LogIn, LogOut, UserCircle2, Info, Wifi, WifiOff,
+  Boxes, Bot, Database, GitCompareArrows, Wrench, Power, Users, LayoutGrid, Lock, LogIn, LogOut, UserCircle2, Info, Wifi, WifiOff,
 } from 'lucide-react';
 import { can, ROLE_LABELS, type Permission } from '@dt/shared';
 import { useAuth, useRole } from '../../store/auth';
@@ -12,6 +12,7 @@ import { timeAgo } from '../../lib/format';
 const NAV: Array<{ to: string; label: string; icon: typeof Boxes; permission?: Permission; end?: boolean }> = [
   { to: '/', label: 'Site Overview', icon: Boxes, end: true },
   { to: '/machines', label: 'Machines', icon: LayoutGrid },
+  { to: '/data', label: 'Historical Data', icon: Database },
   { to: '/ai', label: 'Agentic AI Center', icon: Bot, permission: 'ai:use' },
   { to: '/compare', label: 'Comparison', icon: GitCompareArrows },
   { to: '/maintenance', label: 'Maintenance', icon: Wrench, permission: 'maintenance:manage' },

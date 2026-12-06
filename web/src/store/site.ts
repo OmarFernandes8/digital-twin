@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { MachineConfig, MachineRuntimeState, SiteArea } from '@dt/shared';
 import { endpoints } from '../lib/api';
 import { connectLive } from './live';
+import { NO_FILTERS, type SiteFilters } from '../lib/health';
 
 export type Connection = 'connecting' | 'online' | 'offline';
 
@@ -17,6 +18,9 @@ interface SiteState {
   selectedId: string | null;
   hoveredId: string | null;
   showLabels: boolean;
+  /** Colour machines by health score instead of operating state. */
+  heatmap: boolean;
+  filters: SiteFilters;
   /** Bumped to ask the 3D camera to return to the full site view. */
   overviewRequest: number;
   areaRequest: { id: string; n: number } | null;
@@ -26,6 +30,9 @@ interface SiteState {
   select: (id: string | null) => void;
   hover: (id: string | null) => void;
   toggleLabels: () => void;
+  toggleHeatmap: () => void;
+  setFilters: (f: Partial<SiteFilters>) => void;
+  clearFilters: () => void;
   showOverview: () => void;
   focusArea: (id: string) => void;
 }
@@ -43,6 +50,8 @@ export const useSite = create<SiteState>((set, get) => ({
   selectedId: null,
   hoveredId: null,
   showLabels: true,
+  heatmap: false,
+  filters: NO_FILTERS,
   overviewRequest: 0,
   areaRequest: null,
 
@@ -76,6 +85,9 @@ export const useSite = create<SiteState>((set, get) => ({
   select: (id) => set({ selectedId: id }),
   hover: (id) => set({ hoveredId: id }),
   toggleLabels: () => set((s) => ({ showLabels: !s.showLabels })),
+  toggleHeatmap: () => set((s) => ({ heatmap: !s.heatmap })),
+  setFilters: (f) => set((s) => ({ filters: { ...s.filters, ...f } })),
+  clearFilters: () => set({ filters: NO_FILTERS }),
   showOverview: () => set((s) => ({ selectedId: null, overviewRequest: s.overviewRequest + 1 })),
   focusArea: (id) => set((s) => ({ selectedId: null, areaRequest: { id, n: (s.areaRequest?.n ?? 0) + 1 } })),
 }));

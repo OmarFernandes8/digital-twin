@@ -2,7 +2,7 @@ import type { MachineConfig, MachineRuntimeState, PublicUser, SiteArea } from '@
 import { useAuth } from '../store/auth';
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public details: string[] = []) {
     super(message);
   }
 }
@@ -22,7 +22,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && token) useAuth.getState().signOut();
-    throw new ApiError(res.status, body.error ?? `Request failed (${res.status})`);
+    throw new ApiError(res.status, body.error ?? `Request failed (${res.status})`, Array.isArray(body.details) ? body.details : []);
   }
   return body as T;
 }

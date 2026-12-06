@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Eye, EyeOff, Home, List, Search, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Filter, Flame, Home, List, Search, X } from 'lucide-react';
 import { summarizeThresholds, evaluateSensor } from '@dt/shared';
 import { useSite } from '../store/site';
 import { useLive } from '../store/live';
@@ -9,6 +9,37 @@ import { ThresholdBadge, UpdatedAgo } from '../components/live/StatusBits';
 import { SiteScene } from '../three/SiteScene';
 import { DataModeBadge, StatePill } from '../components/ui/badges';
 import { STATE_META } from '../lib/format';
+import { HEALTH_FILTERS, HEALTH_META, filtersActive, matchesFilters } from '../lib/health';
+import { HealthBadge } from '../components/health/HealthBits';
+
+function FilterBar() {
+  const { machines, areas, states, filters, setFilters, clearFilters } = useSite();
+  const health = useLive((s) => s.health);
+  const types = useMemo(() => [...new Map(machines.map((m) => [m.type, m.typeLabel])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [machines]);
+  const shown = machines.filter((m) => matchesFilters(m, states[m.id]?.state, health[m.id]?.status, filters)).length;
+  return (
+    <div className="panel pointer-events-auto flex flex-wrap items-center gap-2 px-3 py-2 text-xs">
+      <Filter size={14} className="text-accent" />
+      <select className="input w-auto py-1 text-xs" value={filters.type} onChange={(e) => setFilters({ type: e.target.value })} aria-label="Filter by machine type">
+        <option value="all">All types</option>
+        {types.map(([t, l]) => <option key={t} value={t}>{l}</option>)}
+      </select>
+      <select className="input w-auto py-1 text-xs" value={filters.health} onChange={(e) => setFilters({ health: e.target.value as typeof filters.health })} aria-label="Filter by health">
+        {HEALTH_FILTERS.map((h) => <option key={h.value} value={h.value}>{h.label}</option>)}
+      </select>
+      <select className="input w-auto py-1 text-xs" value={filters.area} onChange={(e) => setFilters({ area: e.target.value })} aria-label="Filter by area">
+        <option value="all">All areas</option>
+        {areas.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}
+      </select>
+      <select className="input w-auto py-1 text-xs" value={filters.state} onChange={(e) => setFilters({ state: e.target.value as typeof filters.state })} aria-label="Filter by operating state">
+        <option value="all">Any state</option>
+        {(['running', 'paused', 'stopped', 'offline'] as const).map((st) => <option key={st} value={st}>{STATE_META[st].label}</option>)}
+      </select>
+      <span className="text-slate-400">{shown} of {machines.length} shown</span>
+      {filtersActive(filters) && <button className="text-accent hover:underline" onClick={clearFilters}>Clear</button>}
+    </div>
+  );
+}
 
 function Kpi({ label, value, hint, color }: { label: string; value: string | number; hint?: string; color?: string }) {
   return (
@@ -21,12 +52,15 @@ function Kpi({ label, value, hint, color }: { label: string; value: string | num
 }
 
 function MachineList() {
-  const { machines, areas, states, selectedId, select, hover } = useSite();
+  const { machines, areas, states, selectedId, select, hover, filters, heatmap } = useSite();
+  const health = useLive((s) => s.health);
   const [q, setQ] = useState('');
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return s ? machines.filter((m) => `${m.id} ${m.name} ${m.typeLabel}`.toLowerCase().includes(s)) : machines;
-  }, [machines, q]);
+    return machines.filter(
+      (m) => (!s || `${m.id} ${m.name} ${m.typeLabel}`.toLowerCase().includes(s)) && matchesFilters(m, states[m.id]?.state, health[m.id]?.status, filters),
+    );
+  }, [machines, q, states, health, filters]);
 
   return (
     <div className="panel pointer-events-auto flex max-h-full w-72 flex-col overflow-hidden">
@@ -38,6 +72,7 @@ function MachineList() {
         </label>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        {!filtered.length && <p className="p-3 text-xs text-slate-400">No machine matches the search and filters.</p>}
         {areas.map((a) => {
           const list = filtered.filter((m) => m.areaId === a.id);
           if (!list.length) return null;
@@ -59,9 +94,13 @@ function MachineList() {
                       active ? 'bg-accent/15 text-white ring-1 ring-accent/50' : 'text-slate-300 hover:bg-ink-700/60'
                     }`}
                   >
-                    <span className="h-2 w-2 shrink-0 rounded-full glow-dot" style={{ color: STATE_META[st?.state ?? 'offline'].hex, background: STATE_META[st?.state ?? 'offline'].hex }} />
+                    <span className="h-2 w-2 shrink-0 rounded-full glow-dot" style={(() => {
+                      const hex = heatmap ? HEALTH_META[health[m.id]?.status ?? 'unavailable'].hex : STATE_META[st?.state ?? 'offline'].hex;
+                      return { color: hex, background: hex };
+                    })()} />
                     <span className="w-14 shrink-0 font-mono text-[11px] text-accent/90">{m.id}</span>
-                    <span className="truncate">{m.name}</span>
+                    <span className="min-w-0 flex-1 truncate">{m.name}</span>
+                    <span className="shrink-0 font-mono text-[10px]" style={{ color: HEALTH_META[health[m.id]?.status ?? 'unavailable'].hex }} title="Health score">{health[m.id]?.score ?? '—'}</span>
                   </button>
                 );
               })}
@@ -76,6 +115,7 @@ function MachineList() {
 function SelectedPanel() {
   const { machines, states, areas, selectedId, showOverview } = useSite();
   const reading = useLive((s) => (selectedId ? s.latest[selectedId] : undefined));
+  const health = useLive((s) => (selectedId ? s.health[selectedId] : undefined));
   const m = machines.find((x) => x.id === selectedId);
   if (!m) return null;
   const st = states[m.id];
@@ -94,11 +134,15 @@ function SelectedPanel() {
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         {st && <StatePill state={st.state} />}
+        <HealthBadge score={health?.score} status={health?.status} />
         <ThresholdBadge machine={m} reading={reading} />
         {st && <DataModeBadge mode={st.dataMode} />}
       </div>
       <div className="mt-2 text-[11px] text-slate-500"><UpdatedAgo ts={reading?.ts} /></div>
       {st?.note && <p className="mt-2 text-xs text-slate-400">{st.note}</p>}
+      {health && health.components.length > 0 && (
+        <p className="mt-2 text-[11px] text-slate-400">Lowest factor: <span className="text-slate-200">{health.components[0].label}</span> ({health.components[0].reason})</p>
+      )}
       <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
         {m.sensors.filter((s) => s.primary).slice(0, 4).map((s) => {
           const v = reading?.values[s.key];
@@ -125,7 +169,12 @@ function SelectedPanel() {
 }
 
 export function SiteOverview() {
-  const { machines, states, areas, connection, error, showLabels, toggleLabels, showOverview, focusArea, load } = useSite();
+  const { machines, states, areas, connection, error, showLabels, toggleLabels, showOverview, focusArea, load, heatmap, toggleHeatmap, filters } = useSite();
+  const health = useLive((s) => s.health);
+  const scored = Object.values(health).filter((h) => h.score !== null);
+  const avgHealth = scored.length ? Math.round(scored.reduce((a, h) => a + h.score!, 0) / scored.length) : null;
+  const lowHealth = scored.filter((h) => h.status !== 'normal').length;
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const list = Object.values(states);
   const running = list.filter((s) => s.state === 'running').length;
   const stopped = list.filter((s) => s.state !== 'running').length;
@@ -165,12 +214,16 @@ export function SiteOverview() {
           <Kpi label="Running" value={running} color="#22d3ee" hint="simulated state" />
           <Kpi label="Stopped / offline" value={stopped} color="#94a3b8" />
           <Kpi label="Threshold alerts" value={alarms} color={alarms ? '#facc15' : '#22c55e'} hint={alarms ? 'machines outside limits' : 'all within limits'} />
+          <Kpi label="Average health" value={avgHealth ?? '—'} color={avgHealth === null ? '#94a3b8' : HEALTH_META[avgHealth >= 80 ? 'normal' : avgHealth >= 60 ? 'warning' : 'critical'].hex}
+            hint={lowHealth ? `${lowHealth} below 80` : `${scored.length} machines scored`} />
           <div className="panel hidden px-4 py-3 md:block">
             <div className="panel-title">Data source</div>
             <div className="mt-2"><DataModeBadge mode="SIMULATION" long /></div>
             <div className="mt-1 text-[11px] text-slate-500">Generated readings, updated every 2 s</div>
           </div>
         </div>
+
+        {(filtersOpen || filtersActive(filters)) && <div className="flex"><FilterBar /></div>}
 
         <div className="flex min-h-0 flex-1 gap-3">
           {listOpen && (
@@ -194,12 +247,26 @@ export function SiteOverview() {
           <button className={`btn-ghost py-1.5 text-xs ${listOpen ? 'border-accent/60' : ''}`} onClick={() => setListOpen((v) => !v)} aria-pressed={listOpen}>
             <List size={14} /> Machine list
           </button>
+          <button className={`btn-ghost py-1.5 text-xs ${filtersOpen || filtersActive(filters) ? 'border-accent/60' : ''}`} onClick={() => setFiltersOpen((v) => !v)} aria-pressed={filtersOpen}>
+            <Filter size={14} /> Filters{filtersActive(filters) ? ' •' : ''}
+          </button>
+          <button className={`btn-ghost py-1.5 text-xs ${heatmap ? 'border-accent/60 text-white' : ''}`} onClick={toggleHeatmap} aria-pressed={heatmap}>
+            <Flame size={14} /> Health heatmap
+          </button>
           <button className="btn-ghost py-1.5 text-xs" onClick={toggleLabels}>
             {showLabels ? <EyeOff size={14} /> : <Eye size={14} />} Labels
           </button>
           <div className="ml-auto hidden items-center gap-3 rounded-xl border border-ink-600 bg-ink-900/80 px-3 py-1.5 text-[11px] text-slate-400 lg:flex">
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-accent" /> Running</span>
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-off" /> Stopped</span>
+            {heatmap ? (
+              (['normal', 'warning', 'critical', 'unavailable'] as const).map((h) => (
+                <span key={h} className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: HEALTH_META[h].hex }} /> {HEALTH_META[h].label}</span>
+              ))
+            ) : (
+              <>
+                <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-accent" /> Running</span>
+                <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-off" /> Stopped</span>
+              </>
+            )}
             <span className="text-slate-500">Drag to rotate · Right-drag to pan · Scroll to zoom</span>
           </div>
         </div>

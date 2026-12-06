@@ -1,13 +1,14 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
-import type { Mesh, MeshBasicMaterial } from 'three';
+import type { Group, Material, Mesh, MeshBasicMaterial } from 'three';
 import { summarizeThresholds, evaluateSensor, type MachineConfig, type MachineRuntimeState } from '@dt/shared';
 import { MODEL_REGISTRY } from './registry';
 import { MODE_META, STATE_META } from '../lib/format';
 import { useSite } from '../store/site';
 import { useLive } from '../store/live';
 import { LEVEL_META, formatValue } from '../lib/sensors';
+import { HEALTH_META, matchesFilters } from '../lib/health';
 
 interface Props {
   machine: MachineConfig;
@@ -29,10 +30,33 @@ export function MachineObject({ machine, state, interactive = true }: Props) {
   const select = useSite((s) => s.select);
   const hover = useSite((s) => s.hover);
   const [pointer, setPointer] = useState(false);
+  const heatmap = useSite((s) => s.heatmap);
+  const filters = useSite((s) => s.filters);
   const reading = useLive((s) => s.latest[machine.id]);
+  const health = useLive((s) => s.health[machine.id]);
+  const healthMeta = HEALTH_META[health?.status ?? 'unavailable'];
   const threshold = summarizeThresholds(machine, reading).level;
   const alarm = threshold === 'warning' || threshold === 'critical';
-  const dotHex = alarm ? LEVEL_META[threshold].hex : STATE_META[state?.state ?? 'offline'].hex;
+  const visibleMatch = matchesFilters(machine, state?.state, health?.status, filters);
+  const dim = !visibleMatch && !selected;
+  const dotHex = heatmap ? healthMeta.hex : alarm ? LEVEL_META[threshold].hex : STATE_META[state?.state ?? 'offline'].hex;
+  const modelRef = useRef<Group>(null);
+
+  // Machines outside the current filter fade out; the materials are per mesh, so only this machine changes.
+  useEffect(() => {
+    modelRef.current?.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      for (const m of (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) as Material[]) {
+        if (m.userData.base === undefined) m.userData.base = { opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite };
+        const base = m.userData.base as { opacity: number; transparent: boolean; depthWrite: boolean };
+        m.transparent = dim || base.transparent;
+        m.opacity = dim ? base.opacity * 0.12 : base.opacity;
+        m.depthWrite = dim ? false : base.depthWrite;
+        m.needsUpdate = true;
+      }
+    });
+  }, [dim]);
 
   const ring = useRef<Mesh>(null);
   const status = STATE_META[state?.state ?? 'offline'];
@@ -41,28 +65,29 @@ export function MachineObject({ machine, state, interactive = true }: Props) {
     const t = clock.getElapsedTime();
     if (ring.current) {
       const m = ring.current.material as MeshBasicMaterial;
-      m.opacity = selected ? 0.65 + Math.sin(t * 4) * 0.25 : hovered ? 0.7 : 0.35;
+      m.opacity = dim ? 0.08 : selected ? 0.65 + Math.sin(t * 4) * 0.25 : hovered ? 0.7 : heatmap ? 0.85 : 0.35;
       const s = selected ? 1 + Math.sin(t * 2) * 0.04 : 1;
       ring.current.scale.set(s, s, s);
     }
   });
 
   const onClick = (e: ThreeEvent<MouseEvent>) => {
-    if (!interactive || e.delta > 6) return; // ignore drags
+    if (!interactive || dim || e.delta > 6) return; // ignore drags and filtered-out machines
     e.stopPropagation();
     select(machine.id);
   };
 
   const Model = entry.Component;
-  const ringColor = selected ? '#22d3ee' : alarm ? LEVEL_META[threshold].hex : status.hex;
+  const ringColor = heatmap ? healthMeta.hex : selected ? '#22d3ee' : alarm ? LEVEL_META[threshold].hex : status.hex;
 
   return (
     <group position={[machine.position[0], 0, machine.position[1]]}>
       <group
+        ref={modelRef}
         rotation={[0, machine.rotationY, 0]}
         onClick={onClick}
         onPointerOver={(e) => {
-          if (!interactive) return;
+          if (!interactive || dim) return;
           e.stopPropagation();
           hover(machine.id);
           setPointer(true);
@@ -82,9 +107,15 @@ export function MachineObject({ machine, state, interactive = true }: Props) {
         <ringGeometry args={[entry.ringRadius, entry.ringRadius + (selected ? 0.4 : 0.22), 64]} />
         <meshBasicMaterial color={ringColor} transparent opacity={0.35} toneMapped={false} />
       </mesh>
+      {heatmap && !dim && (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.08, 0]}>
+          <circleGeometry args={[entry.ringRadius, 48]} />
+          <meshBasicMaterial color={healthMeta.hex} transparent opacity={0.22} toneMapped={false} depthWrite={false} />
+        </mesh>
+      )}
 
 
-      {interactive && (showLabels || selected || pointer) && (
+      {interactive && !dim && (showLabels || selected || pointer) && (
         <Html position={[0, entry.labelHeight, 0]} center zIndexRange={[4, 0]} style={{ pointerEvents: 'none' }}>
           <div
             className={`flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wide backdrop-blur-sm transition ${
@@ -93,6 +124,7 @@ export function MachineObject({ machine, state, interactive = true }: Props) {
           >
             <span className="h-1.5 w-1.5 rounded-full glow-dot" style={{ color: dotHex, background: dotHex }} />
             {machine.id}
+            {heatmap && <span style={{ color: healthMeta.hex }}>{health?.score ?? '—'}</span>}
           </div>
         </Html>
       )}
@@ -125,6 +157,8 @@ export function MachineObject({ machine, state, interactive = true }: Props) {
                   </div>
                 );
               })}
+              <dt className="text-slate-500">Health score</dt>
+              <dd className="text-right font-mono" style={{ color: healthMeta.hex }}>{health?.score ?? '—'} · {healthMeta.label}</dd>
               <dt className="text-slate-500">Thresholds</dt>
               <dd className="text-right" style={{ color: LEVEL_META[threshold].hex }}>{LEVEL_META[threshold].label}</dd>
             </dl>

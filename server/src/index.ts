@@ -4,8 +4,19 @@ import { config } from './config';
 import { seedUsers, staffLoginEnabled } from './auth/users';
 import { simulator } from './simulation/engine';
 import { attachRealtime } from './realtime';
+import { liveAnalysis } from './analysis/live';
+import { openDb } from './db';
+import { seedDatasets } from './datasets/seed';
+import { ensureAnalyzed } from './datasets/analysis';
 
 seedUsers();
+openDb();
+const seeded = seedDatasets();
+ensureAnalyzed();
+console.log(`[data] datasets ready: ${seeded.join(', ') || 'none'}`);
+
+// Analysis subscribes before the realtime stream so each broadcast carries fresh health.
+simulator.onTick((readings) => liveAnalysis.process(readings));
 const server = createServer(createApp());
 attachRealtime(server, simulator);
 

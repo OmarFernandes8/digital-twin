@@ -3,6 +3,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import type { ServerMessage } from '@dt/shared';
 import { getStates, onStateChange } from './machines/stateStore';
 import type { Simulator } from './simulation/engine';
+import { liveAnalysis } from './analysis/live';
 
 /**
  * Pushes readings and machine states to every connected browser over /ws.
@@ -27,11 +28,11 @@ export function attachRealtime(server: Server, sim: Simulator): WebSocketServer 
     ws.on('message', () => {
       // Clients do not send commands over this channel.
     });
-    send(ws, { type: 'hello', tickMs: sim.tickMs, states: getStates(), latest: sim.allLatest() });
+    send(ws, { type: 'hello', tickMs: sim.tickMs, states: getStates(), latest: sim.allLatest(), health: liveAnalysis.all() });
   });
 
-  sim.onTick((readings) => broadcast({ type: 'tick', readings, states: getStates() }));
-  onStateChange(() => broadcast({ type: 'tick', readings: [], states: getStates() }));
+  sim.onTick((readings) => broadcast({ type: 'tick', readings, states: getStates(), health: liveAnalysis.all() }));
+  onStateChange(() => broadcast({ type: 'tick', readings: [], states: getStates(), health: liveAnalysis.all() }));
 
   // Drop connections that stop answering pings.
   const heartbeat = setInterval(() => {
