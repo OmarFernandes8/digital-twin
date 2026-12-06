@@ -5,11 +5,14 @@ import type { MachineConfig, SensorDefinition, SiteArea } from './types';
  *
  * Thresholds are configured demonstration limits informed by common practice
  * (for example ISO 10816-3 vibration zones for medium machines). They are not
- * manufacturer limits for any real asset. The database will be seeded from this
- * file; the UI reads it through the API, never directly.
+ * manufacturer limits for any real asset. Wind turbine and bearing rig ranges are
+ * derived from the project datasets in /data. The UI reads this through the API.
  */
 
 export const SITE_NAME = 'GIU Demonstration Industrial Site';
+
+/** Ambient temperature the simulator cools stopped machines toward, in °C. */
+export const AMBIENT_TEMPERATURE = 25;
 
 export const SITE_AREAS: SiteArea[] = [
   {
@@ -32,7 +35,7 @@ export const SITE_AREAS: SiteArea[] = [
     id: 'production',
     code: 'C',
     name: 'Production Hall',
-    description: 'Drive train, material handling and machining.',
+    description: 'Drive train, material handling, machining and the bearing test rig.',
     center: [6, 6],
     size: [36, 26],
   },
@@ -49,6 +52,7 @@ export const SITE_AREAS: SiteArea[] = [
 // Reusable vibration definition (velocity RMS, ISO 10816-3 style zones).
 const vibration = (overrides: Partial<SensorDefinition> = {}): SensorDefinition => ({
   key: 'vibration',
+  kind: 'vibration',
   label: 'Vibration (velocity RMS)',
   unit: 'mm/s',
   normalMin: 0.8,
@@ -59,69 +63,45 @@ const vibration = (overrides: Partial<SensorDefinition> = {}): SensorDefinition 
   ...overrides,
 });
 
-const windTurbineSensors = (): SensorDefinition[] => [
+const WT_DATASET = 'Two_Wind_Turbines_Readings.csv';
+
+/**
+ * Wind turbine sensors. Speed, kurtosis and crest factor ranges come from the
+ * 5th–95th percentiles of the dataset; vibration RMS follows RPM through a
+ * least-squares line fitted separately for each machine.
+ */
+const windTurbineSensors = (fit: { a: number; b: number; sd: number; machine: string }): SensorDefinition[] => [
   {
-    key: 'vibration_rms',
-    label: 'Vibration RMS',
-    unit: 'g',
-    unitToConfirm: true,
-    normalMin: 0.05,
-    normalMax: 0.6,
-    nominal: 0.25,
-    decimals: 3,
-    primary: true,
+    key: 'wind_speed', kind: 'environment', label: 'Wind speed', unit: 'm/s',
+    normalMin: 4, normalMax: 14, nominal: 8.5, decimals: 1, source: 'SIMULATION', whenStopped: 'continue',
   },
   {
-    key: 'kurtosis',
-    label: 'Kurtosis',
-    unit: '',
-    normalMin: 2.5,
-    normalMax: 3.5,
-    nominal: 3.0,
-    decimals: 2,
+    key: 'rpm', kind: 'speed', label: 'Shaft speed', unit: 'rpm', unitNote: 'The dataset does not state which shaft.',
+    normalMin: 714, normalMax: 1163, nominal: 890, decimals: 0, primary: true,
+    dependsOn: { from: 'wind_speed', a: 50, b: 470, noiseSd: 15, min: 700, max: 1220,
+      basis: 'Simulated mapping of wind speed onto the 700–1,220 rpm range observed in the dataset.' },
+  },
+  {
+    key: 'vibration_rms', kind: 'vibration', label: 'Vibration RMS', unit: '', unitNote: 'Unit not specified in the source dataset.',
+    normalMin: 0.15, normalMax: 2.2, nominal: 0.77, decimals: 3, primary: true,
+    dependsOn: { from: 'rpm', a: fit.a, b: fit.b, noiseSd: fit.sd, min: 0.1,
+      basis: `Least-squares fit of RMS against RPM for ${fit.machine} in ${WT_DATASET}.` },
+  },
+  {
+    key: 'kurtosis', kind: 'statistic', label: 'Kurtosis', unit: '',
+    normalMin: 2.6, normalMax: 3.3, nominal: 2.92, decimals: 2, primary: true,
     thresholds: { direction: 'high', warnHigh: 4.5, critHigh: 6 },
-    primary: true,
   },
   {
-    key: 'crest_factor',
-    label: 'Crest factor',
-    unit: '',
-    normalMin: 2.5,
-    normalMax: 4.5,
-    nominal: 3.4,
-    decimals: 2,
+    key: 'crest_factor', kind: 'statistic', label: 'Crest factor', unit: '',
+    normalMin: 3.3, normalMax: 4.8, nominal: 3.95, decimals: 2,
     thresholds: { direction: 'high', warnHigh: 5.5, critHigh: 7 },
   },
   {
-    key: 'rpm',
-    label: 'Shaft speed',
-    unit: 'rpm',
-    unitToConfirm: true,
-    normalMin: 900,
-    normalMax: 1600,
-    nominal: 1450,
-    decimals: 0,
-    primary: true,
-  },
-  {
-    key: 'wind_speed',
-    label: 'Wind speed',
-    unit: 'm/s',
-    normalMin: 4,
-    normalMax: 14,
-    nominal: 8.5,
-    decimals: 1,
-    source: 'SIMULATION',
-  },
-  {
-    key: 'power_output',
-    label: 'Power output',
-    unit: 'kW',
-    normalMin: 300,
-    normalMax: 2000,
-    nominal: 1100,
-    decimals: 0,
-    source: 'SIMULATION',
+    key: 'power_output', kind: 'power', label: 'Power output', unit: 'kW',
+    normalMin: 150, normalMax: 1800, nominal: 700, decimals: 0, source: 'SIMULATION',
+    dependsOn: { from: 'wind_speed', a: 1.157, b: 0, exponent: 3, noiseSd: 25, min: 0, max: 2000,
+      basis: 'Simulated cubic power curve, 2 MW rated at 12 m/s.' },
   },
 ];
 
@@ -135,16 +115,24 @@ export const MACHINES: MachineConfig[] = [
     description: 'Horizontal-axis wind turbine. Paired with Machine 1 of the Northern Sweden wind turbine dataset.',
     position: [-34, -46],
     rotationY: 0.25,
-    nominalRpm: 1450,
-    sensors: windTurbineSensors(),
+    nominalRpm: 890,
+    animationSensor: 'rpm',
+    sensors: windTurbineSensors({ a: 0.003899, b: -2.6803, sd: 0.258, machine: 'Machine 1' }),
     datasets: [
       {
         name: 'Wind turbine dataset (Northern Sweden), Machine 1',
-        description: 'Vibration RMS, kurtosis, crest factor, RPM and timestamps. Prior Isolation Forest analysis: 12.37% recent anomalies, main evidence unusual kurtosis.',
+        description: 'Speed, vibration RMS, kurtosis and crest factor over 3.84 years (elapsed time, no calendar dates), mostly every 12 hours.',
         readings: 2982,
         status: 'planned',
       },
     ],
+    priorAnalysis: {
+      recentAnomalyPercent: 12.37,
+      mainEvidence: 'Unusual vibration kurtosis',
+      maintenancePriority: 'Review and monitor',
+      method: 'Isolation Forest (Google Colab)',
+      source: 'Reported by the previous analysis; not re-verified from the uploaded files.',
+    },
   },
   {
     id: 'WT-002',
@@ -155,16 +143,24 @@ export const MACHINES: MachineConfig[] = [
     description: 'Horizontal-axis wind turbine. Paired with Machine 2 of the Northern Sweden wind turbine dataset.',
     position: [-8, -48],
     rotationY: 0.25,
-    nominalRpm: 1450,
-    sensors: windTurbineSensors(),
+    nominalRpm: 890,
+    animationSensor: 'rpm',
+    sensors: windTurbineSensors({ a: 0.002938, b: -1.9061, sd: 0.212, machine: 'Machine 2' }),
     datasets: [
       {
         name: 'Wind turbine dataset (Northern Sweden), Machine 2',
-        description: 'Vibration RMS, kurtosis, crest factor, RPM and timestamps. Prior Isolation Forest analysis: 14.95% recent anomalies, main evidence RMS elevated relative to RPM.',
+        description: 'Speed, vibration RMS, kurtosis and crest factor over 3.85 years (elapsed time, no calendar dates), mostly every 12 hours.',
         readings: 3005,
         status: 'planned',
       },
     ],
+    priorAnalysis: {
+      recentAnomalyPercent: 14.95,
+      mainEvidence: 'RMS elevated relative to RPM',
+      maintenancePriority: 'Review first',
+      method: 'Isolation Forest (Google Colab)',
+      source: 'Reported by the previous analysis; not re-verified from the uploaded files.',
+    },
   },
   {
     id: 'MT-001',
@@ -176,15 +172,16 @@ export const MACHINES: MachineConfig[] = [
     position: [-6, 0],
     rotationY: 0,
     nominalRpm: 1480,
+    animationSensor: 'rpm',
     sensors: [
-      { key: 'rpm', label: 'Speed', unit: 'rpm', normalMin: 1460, normalMax: 1495, nominal: 1480, decimals: 0, primary: true,
+      { key: 'rpm', kind: 'speed', label: 'Speed', unit: 'rpm', normalMin: 1470, normalMax: 1490, nominal: 1480, decimals: 0, primary: true,
         thresholds: { direction: 'low', warnLow: 1440, critLow: 1400 } },
       { ...vibration(), primary: true },
-      { key: 'temperature', label: 'Winding temperature', unit: '°C', normalMin: 55, normalMax: 85, nominal: 72, decimals: 1, primary: true,
+      { key: 'temperature', kind: 'temperature', label: 'Winding temperature', unit: '°C', normalMin: 65, normalMax: 80, nominal: 72, decimals: 1, primary: true,
         thresholds: { direction: 'high', warnHigh: 110, critHigh: 130 } },
-      { key: 'current', label: 'Phase current', unit: 'A', normalMin: 100, normalMax: 135, nominal: 125, decimals: 1,
+      { key: 'current', kind: 'current', label: 'Phase current', unit: 'A', normalMin: 112, normalMax: 135, nominal: 125, decimals: 1,
         thresholds: { direction: 'high', warnHigh: 145, critHigh: 160 } },
-      { key: 'voltage', label: 'Line voltage', unit: 'V', normalMin: 390, normalMax: 410, nominal: 400, decimals: 0,
+      { key: 'voltage', kind: 'voltage', label: 'Line voltage', unit: 'V', normalMin: 392, normalMax: 408, nominal: 400, decimals: 0, whenStopped: 'hold',
         thresholds: { direction: 'both', warnLow: 380, warnHigh: 420, critLow: 360, critHigh: 440 } },
     ],
     datasets: [],
@@ -199,12 +196,13 @@ export const MACHINES: MachineConfig[] = [
     position: [1, 0],
     rotationY: 0,
     nominalRpm: 1480,
+    animationSensor: 'rpm',
     sensors: [
-      { key: 'rpm', label: 'Input speed', unit: 'rpm', normalMin: 1460, normalMax: 1495, nominal: 1480, decimals: 0, primary: true },
+      { key: 'rpm', kind: 'speed', label: 'Input speed', unit: 'rpm', normalMin: 1470, normalMax: 1490, nominal: 1480, decimals: 0, primary: true },
       { ...vibration({ key: 'rms', label: 'Vibration RMS' }), primary: true },
-      { key: 'oil_temperature', label: 'Oil temperature', unit: '°C', normalMin: 45, normalMax: 70, nominal: 58, decimals: 1, primary: true,
+      { key: 'oil_temperature', kind: 'temperature', label: 'Oil temperature', unit: '°C', normalMin: 50, normalMax: 66, nominal: 58, decimals: 1, primary: true,
         thresholds: { direction: 'high', warnHigh: 85, critHigh: 95 } },
-      { key: 'kurtosis', label: 'Kurtosis', unit: '', normalMin: 2.6, normalMax: 3.6, nominal: 3.0, decimals: 2,
+      { key: 'kurtosis', kind: 'statistic', label: 'Kurtosis', unit: '', normalMin: 2.7, normalMax: 3.4, nominal: 3.0, decimals: 2,
         thresholds: { direction: 'high', warnHigh: 4.5, critHigh: 6 } },
     ],
     datasets: [],
@@ -219,12 +217,13 @@ export const MACHINES: MachineConfig[] = [
     position: [12, 0],
     rotationY: 0,
     nominalRpm: 60,
+    animationSensor: 'belt_speed',
     sensors: [
-      { key: 'belt_speed', label: 'Belt speed', unit: 'm/s', normalMin: 1.3, normalMax: 1.7, nominal: 1.5, decimals: 2, primary: true,
+      { key: 'belt_speed', kind: 'speed', label: 'Belt speed', unit: 'm/s', normalMin: 1.4, normalMax: 1.6, nominal: 1.5, decimals: 2, primary: true,
         thresholds: { direction: 'low', warnLow: 1.1, critLow: 0.8 } },
-      { key: 'motor_current', label: 'Drive motor current', unit: 'A', normalMin: 12, normalMax: 19, nominal: 16, decimals: 1, primary: true,
+      { key: 'motor_current', kind: 'current', label: 'Drive motor current', unit: 'A', normalMin: 13, normalMax: 19, nominal: 16, decimals: 1, primary: true,
         thresholds: { direction: 'high', warnHigh: 22, critHigh: 26 } },
-      { key: 'load', label: 'Load', unit: 't/h', normalMin: 20, normalMax: 45, nominal: 36, decimals: 1,
+      { key: 'load', kind: 'load', label: 'Load', unit: 't/h', normalMin: 25, normalMax: 45, nominal: 36, decimals: 1,
         thresholds: { direction: 'high', warnHigh: 55, critHigh: 65 } },
       { ...vibration(), primary: true },
     ],
@@ -240,15 +239,62 @@ export const MACHINES: MachineConfig[] = [
     position: [4, 10],
     rotationY: Math.PI,
     nominalRpm: 8000,
+    animationSensor: 'spindle_rpm',
     sensors: [
-      { key: 'spindle_rpm', label: 'Spindle speed', unit: 'rpm', normalMin: 6000, normalMax: 10000, nominal: 8000, decimals: 0, primary: true },
-      { key: 'spindle_load', label: 'Spindle load', unit: '%', normalMin: 30, normalMax: 75, nominal: 55, decimals: 0, primary: true,
+      { key: 'spindle_rpm', kind: 'speed', label: 'Spindle speed', unit: 'rpm', normalMin: 6500, normalMax: 9500, nominal: 8000, decimals: 0, primary: true },
+      { key: 'spindle_load', kind: 'load', label: 'Spindle load', unit: '%', normalMin: 35, normalMax: 72, nominal: 55, decimals: 0, primary: true,
         thresholds: { direction: 'high', warnHigh: 85, critHigh: 95 } },
       { ...vibration({ normalMax: 2.0, nominal: 1.1, thresholds: { direction: 'high', warnHigh: 3.5, critHigh: 5.5 } }), primary: true },
-      { key: 'temperature', label: 'Spindle temperature', unit: '°C', normalMin: 28, normalMax: 42, nominal: 36, decimals: 1,
+      { key: 'temperature', kind: 'temperature', label: 'Spindle temperature', unit: '°C', normalMin: 32, normalMax: 40, nominal: 36, decimals: 1,
         thresholds: { direction: 'high', warnHigh: 50, critHigh: 60 } },
     ],
     datasets: [],
+  },
+  {
+    id: 'BR-001',
+    name: 'Bearing Test Rig (PRONOSTIA)',
+    type: 'bearing_rig',
+    typeLabel: 'Bearing Test Rig',
+    areaId: 'production',
+    description:
+      'Accelerated bearing degradation rig modelled on the PRONOSTIA platform. Paired with test bearing Bearing1_1. Its data comes from a laboratory test, not from another machine on this site.',
+    position: [16, 10],
+    rotationY: Math.PI,
+    nominalRpm: 1800,
+    animationSensor: 'rpm',
+    conditions: [
+      { label: 'Test bearing', value: 'Bearing1_1 (ball bearing)' },
+      { label: 'Operating condition', value: '1 · 1,800 rpm · 4,000 N radial load (PRONOSTIA)' },
+      { label: 'Recording interval', value: 'One 0.1 s vibration snapshot every 10 s (PRONOSTIA)' },
+    ],
+    sensors: [
+      { key: 'rms_h', kind: 'vibration', label: 'Horizontal vibration RMS', unit: 'g', normalMin: 0.31, normalMax: 0.45, nominal: 0.37, decimals: 3, primary: true,
+        thresholds: { direction: 'high', warnHigh: 0.6, critHigh: 1.0 } },
+      { key: 'rms_v', kind: 'vibration', label: 'Vertical vibration RMS', unit: 'g', normalMin: 0.33, normalMax: 0.47, nominal: 0.38, decimals: 3, primary: true,
+        thresholds: { direction: 'high', warnHigh: 0.6, critHigh: 1.0 } },
+      { key: 'kurtosis_h', kind: 'statistic', label: 'Horizontal kurtosis', unit: '', normalMin: 2.9, normalMax: 3.4, nominal: 3.1, decimals: 2, primary: true,
+        thresholds: { direction: 'high', warnHigh: 4.5, critHigh: 8 } },
+      { key: 'kurtosis_v', kind: 'statistic', label: 'Vertical kurtosis', unit: '', normalMin: 2.9, normalMax: 3.4, nominal: 3.1, decimals: 2,
+        thresholds: { direction: 'high', warnHigh: 4.5, critHigh: 8 } },
+      { key: 'crest_factor_h', kind: 'statistic', label: 'Horizontal crest factor', unit: '', normalMin: 3.4, normalMax: 4.4, nominal: 3.85, decimals: 2,
+        thresholds: { direction: 'high', warnHigh: 6, critHigh: 10 } },
+      { key: 'rpm', kind: 'speed', label: 'Shaft speed', unit: 'rpm', normalMin: 1795, normalMax: 1805, nominal: 1800, decimals: 0 },
+    ],
+    datasets: [
+      {
+        name: 'PRONOSTIA Bearing1_1 vibration features',
+        description:
+          'RMS, peak, kurtosis and crest factor for horizontal and vertical channels, recordings 1–1,655 (3 missing). Marked incomplete: the file ends before the end of the run-to-failure test.',
+        readings: 1652,
+        status: 'planned',
+      },
+      {
+        name: 'PRONOSTIA AI incident reports',
+        description: '7 incident reports generated by Qwen2.5-1.5B-Instruct from the readings above, all pending staff review.',
+        readings: 7,
+        status: 'planned',
+      },
+    ],
   },
   {
     id: 'GN-001',
@@ -261,15 +307,15 @@ export const MACHINES: MachineConfig[] = [
     rotationY: 0,
     nominalRpm: 1500,
     sensors: [
-      { key: 'voltage', label: 'Output voltage', unit: 'V', normalMin: 395, normalMax: 405, nominal: 400, decimals: 0, primary: true,
+      { key: 'voltage', kind: 'voltage', label: 'Output voltage', unit: 'V', normalMin: 396, normalMax: 404, nominal: 400, decimals: 0, primary: true,
         thresholds: { direction: 'both', warnLow: 380, warnHigh: 420, critLow: 360, critHigh: 440 } },
-      { key: 'current', label: 'Output current', unit: 'A', normalMin: 300, normalMax: 600, nominal: 480, decimals: 0,
+      { key: 'current', kind: 'current', label: 'Output current', unit: 'A', normalMin: 380, normalMax: 560, nominal: 480, decimals: 0,
         thresholds: { direction: 'high', warnHigh: 680, critHigh: 720 } },
-      { key: 'power_output', label: 'Active power', unit: 'kW', normalMin: 180, normalMax: 380, nominal: 300, decimals: 0, primary: true,
+      { key: 'power_output', kind: 'power', label: 'Active power', unit: 'kW', normalMin: 230, normalMax: 360, nominal: 300, decimals: 0, primary: true,
         thresholds: { direction: 'high', warnHigh: 420, critHigh: 450 } },
-      { key: 'frequency', label: 'Frequency', unit: 'Hz', normalMin: 49.8, normalMax: 50.2, nominal: 50, decimals: 2, primary: true,
+      { key: 'frequency', kind: 'frequency', label: 'Frequency', unit: 'Hz', normalMin: 49.85, normalMax: 50.15, nominal: 50, decimals: 2, primary: true,
         thresholds: { direction: 'both', warnLow: 49.5, warnHigh: 50.5, critLow: 49, critHigh: 51 } },
-      { key: 'temperature', label: 'Winding temperature', unit: '°C', normalMin: 60, normalMax: 100, nominal: 85, decimals: 1,
+      { key: 'temperature', kind: 'temperature', label: 'Winding temperature', unit: '°C', normalMin: 75, normalMax: 95, nominal: 85, decimals: 1,
         thresholds: { direction: 'high', warnHigh: 125, critHigh: 145 } },
     ],
     datasets: [],
@@ -285,12 +331,12 @@ export const MACHINES: MachineConfig[] = [
     rotationY: 0,
     nominalRpm: 2950,
     sensors: [
-      { key: 'air_pressure', label: 'Discharge pressure', unit: 'bar', normalMin: 7.0, normalMax: 8.0, nominal: 7.5, decimals: 2, primary: true,
+      { key: 'air_pressure', kind: 'pressure', label: 'Discharge pressure', unit: 'bar', normalMin: 7.1, normalMax: 7.9, nominal: 7.5, decimals: 2, primary: true,
         thresholds: { direction: 'both', warnLow: 6.2, warnHigh: 8.8, critLow: 5.5, critHigh: 9.5 } },
-      { key: 'temperature', label: 'Discharge temperature', unit: '°C', normalMin: 70, normalMax: 90, nominal: 82, decimals: 1, primary: true,
+      { key: 'temperature', kind: 'temperature', label: 'Discharge temperature', unit: '°C', normalMin: 76, normalMax: 88, nominal: 82, decimals: 1, primary: true,
         thresholds: { direction: 'high', warnHigh: 100, critHigh: 110 } },
       { ...vibration(), primary: true },
-      { key: 'airflow', label: 'Free air delivery', unit: 'm³/min', normalMin: 10.5, normalMax: 13, nominal: 12, decimals: 2,
+      { key: 'airflow', kind: 'flow', label: 'Free air delivery', unit: 'm³/min', normalMin: 11, normalMax: 13, nominal: 12, decimals: 2,
         thresholds: { direction: 'low', warnLow: 9, critLow: 7.5 } },
     ],
     datasets: [],
@@ -305,13 +351,14 @@ export const MACHINES: MachineConfig[] = [
     position: [-32, 12],
     rotationY: 0,
     nominalRpm: 980,
+    animationSensor: 'fan_rpm',
     sensors: [
-      { key: 'fan_rpm', label: 'Fan speed', unit: 'rpm', normalMin: 950, normalMax: 990, nominal: 980, decimals: 0, primary: true,
+      { key: 'fan_rpm', kind: 'speed', label: 'Fan speed', unit: 'rpm', normalMin: 965, normalMax: 990, nominal: 980, decimals: 0, primary: true,
         thresholds: { direction: 'low', warnLow: 900, critLow: 800 } },
       { ...vibration(), primary: true },
-      { key: 'temperature', label: 'Motor temperature', unit: '°C', normalMin: 45, normalMax: 70, nominal: 58, decimals: 1, primary: true,
+      { key: 'temperature', kind: 'temperature', label: 'Motor temperature', unit: '°C', normalMin: 50, normalMax: 66, nominal: 58, decimals: 1, primary: true,
         thresholds: { direction: 'high', warnHigh: 90, critHigh: 105 } },
-      { key: 'airflow', label: 'Airflow', unit: 'm³/s', normalMin: 13, normalMax: 16, nominal: 15, decimals: 1,
+      { key: 'airflow', kind: 'flow', label: 'Airflow', unit: 'm³/s', normalMin: 13.5, normalMax: 16, nominal: 15, decimals: 1,
         thresholds: { direction: 'low', warnLow: 11.5, critLow: 9.5 } },
     ],
     datasets: [],
@@ -327,12 +374,12 @@ export const MACHINES: MachineConfig[] = [
     rotationY: 0,
     nominalRpm: 2950,
     sensors: [
-      { key: 'flow_rate', label: 'Flow rate', unit: 'm³/h', normalMin: 105, normalMax: 130, nominal: 120, decimals: 1, primary: true,
+      { key: 'flow_rate', kind: 'flow', label: 'Flow rate', unit: 'm³/h', normalMin: 110, normalMax: 130, nominal: 120, decimals: 1, primary: true,
         thresholds: { direction: 'low', warnLow: 90, critLow: 70 } },
-      { key: 'pressure', label: 'Discharge pressure', unit: 'bar', normalMin: 5.0, normalMax: 6.0, nominal: 5.5, decimals: 2, primary: true,
+      { key: 'pressure', kind: 'pressure', label: 'Discharge pressure', unit: 'bar', normalMin: 5.1, normalMax: 5.9, nominal: 5.5, decimals: 2, primary: true,
         thresholds: { direction: 'low', warnLow: 4.5, critLow: 3.5 } },
       { ...vibration(), primary: true },
-      { key: 'temperature', label: 'Bearing temperature', unit: '°C', normalMin: 40, normalMax: 65, nominal: 55, decimals: 1,
+      { key: 'temperature', kind: 'temperature', label: 'Bearing temperature', unit: '°C', normalMin: 48, normalMax: 62, nominal: 55, decimals: 1,
         thresholds: { direction: 'high', warnHigh: 80, critHigh: 95 } },
     ],
     datasets: [],
@@ -348,11 +395,11 @@ export const MACHINES: MachineConfig[] = [
     rotationY: 0,
     nominalRpm: 1450,
     sensors: [
-      { key: 'hydraulic_pressure', label: 'System pressure', unit: 'bar', normalMin: 170, normalMax: 190, nominal: 180, decimals: 0, primary: true,
+      { key: 'hydraulic_pressure', kind: 'pressure', label: 'System pressure', unit: 'bar', normalMin: 172, normalMax: 188, nominal: 180, decimals: 0, primary: true,
         thresholds: { direction: 'both', warnLow: 150, warnHigh: 210, critLow: 130, critHigh: 230 } },
-      { key: 'flow_rate', label: 'Flow rate', unit: 'L/min', normalMin: 85, normalMax: 100, nominal: 95, decimals: 1, primary: true,
+      { key: 'flow_rate', kind: 'flow', label: 'Flow rate', unit: 'L/min', normalMin: 88, normalMax: 100, nominal: 95, decimals: 1, primary: true,
         thresholds: { direction: 'low', warnLow: 75, critLow: 60 } },
-      { key: 'temperature', label: 'Oil temperature', unit: '°C', normalMin: 40, normalMax: 55, nominal: 48, decimals: 1, primary: true,
+      { key: 'temperature', kind: 'temperature', label: 'Oil temperature', unit: '°C', normalMin: 42, normalMax: 54, nominal: 48, decimals: 1, primary: true,
         thresholds: { direction: 'high', warnHigh: 65, critHigh: 75 } },
       vibration(),
     ],
@@ -369,12 +416,12 @@ export const MACHINES: MachineConfig[] = [
     rotationY: 0,
     nominalRpm: 1480,
     sensors: [
-      { key: 'water_flow', label: 'Water flow', unit: 'm³/h', normalMin: 180, normalMax: 220, nominal: 200, decimals: 0, primary: true,
+      { key: 'water_flow', kind: 'flow', label: 'Water flow', unit: 'm³/h', normalMin: 185, normalMax: 215, nominal: 200, decimals: 0, primary: true,
         thresholds: { direction: 'low', warnLow: 160, critLow: 130 } },
-      { key: 'discharge_pressure', label: 'Discharge pressure', unit: 'bar', normalMin: 5.5, normalMax: 6.5, nominal: 6.0, decimals: 2, primary: true,
+      { key: 'discharge_pressure', kind: 'pressure', label: 'Discharge pressure', unit: 'bar', normalMin: 5.6, normalMax: 6.4, nominal: 6.0, decimals: 2, primary: true,
         thresholds: { direction: 'low', warnLow: 5.0, critLow: 4.2 } },
       { ...vibration(), primary: true },
-      { key: 'motor_temperature', label: 'Motor temperature', unit: '°C', normalMin: 55, normalMax: 80, nominal: 68, decimals: 1,
+      { key: 'motor_temperature', kind: 'temperature', label: 'Motor temperature', unit: '°C', normalMin: 60, normalMax: 76, nominal: 68, decimals: 1,
         thresholds: { direction: 'high', warnHigh: 105, critHigh: 120 } },
     ],
     datasets: [],

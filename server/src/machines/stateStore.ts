@@ -57,6 +57,12 @@ export function setOperatingState(id: string, state: OperatingState, note?: stri
   return next;
 }
 
+/** Updates the animated speed from the simulation without emitting a state-change event. */
+export function setRpm(id: string, rpm: number): void {
+  const current = states.get(id);
+  if (current) current.rpm = Math.round(rpm * 10) / 10;
+}
+
 export function onStateChange(listener: Listener): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);

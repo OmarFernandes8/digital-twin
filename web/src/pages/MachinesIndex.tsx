@@ -1,10 +1,14 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { useSite } from '../store/site';
+import { useLive } from '../store/live';
+import { formatValue } from '../lib/sensors';
+import { ThresholdBadge } from '../components/live/StatusBits';
 import { DataModeBadge, StatePill } from '../components/ui/badges';
 
 export function MachinesIndex() {
   const { machines, states, areas } = useSite();
+  const latest = useLive((s) => s.latest);
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       <div>
@@ -25,15 +29,19 @@ export function MachinesIndex() {
                   </div>
                   <div className="mt-1 font-semibold text-white">{m.name}</div>
                   <div className="text-xs text-slate-400">{m.typeLabel}</div>
-                  <div className="mt-3 flex flex-wrap gap-1">
-                    {m.sensors.map((s) => (
-                      <span key={s.key} className="rounded-md border border-ink-600 bg-ink-900/60 px-1.5 py-0.5 text-[10px] text-slate-400">
-                        {s.label}{s.unit ? ` (${s.unit})` : ''}
-                      </span>
+                  <dl className="mt-3 grid grid-cols-3 gap-2">
+                    {m.sensors.filter((s) => s.primary).slice(0, 3).map((s) => (
+                      <div key={s.key} className="rounded-lg border border-ink-600 bg-ink-900/60 px-2 py-1.5">
+                        <dt className="truncate text-[10px] text-slate-500">{s.label}</dt>
+                        <dd className="font-mono text-sm tabular-nums text-white">{formatValue(s, latest[m.id]?.values[s.key])}<span className="ml-1 text-[10px] text-slate-500">{s.unit}</span></dd>
+                      </div>
                     ))}
-                  </div>
-                  <div className="mt-3 flex items-center justify-between">
-                    {st && <DataModeBadge mode={st.dataMode} />}
+                  </dl>
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <div className="flex gap-1.5">
+                      <ThresholdBadge machine={m} reading={latest[m.id]} />
+                      {st && <DataModeBadge mode={st.dataMode} />}
+                    </div>
                     <ArrowRight size={16} className="text-slate-500 transition group-hover:translate-x-0.5 group-hover:text-accent" />
                   </div>
                 </Link>

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { MachineConfig, MachineRuntimeState, SiteArea } from '@dt/shared';
 import { endpoints } from '../lib/api';
+import { connectLive } from './live';
 
 export type Connection = 'connecting' | 'online' | 'offline';
 
@@ -79,12 +80,8 @@ export const useSite = create<SiteState>((set, get) => ({
   focusArea: (id) => set((s) => ({ selectedId: null, areaRequest: { id, n: (s.areaRequest?.n ?? 0) + 1 } })),
 }));
 
-/**
- * Phase 1 sync: poll the authoritative state every 5 s.
- * Phase 2 replaces this with a WebSocket stream of readings and state changes.
- */
+/** Loads the site configuration once, then keeps states current through the realtime stream. */
 export function startSiteSync(): () => void {
   void useSite.getState().load();
-  const t = window.setInterval(() => void useSite.getState().refreshStates(), 5000);
-  return () => window.clearInterval(t);
+  return connectLive();
 }

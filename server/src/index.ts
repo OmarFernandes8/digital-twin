@@ -1,9 +1,26 @@
+import { createServer } from 'node:http';
 import { createApp } from './app';
 import { config } from './config';
 import { seedUsers, staffLoginEnabled } from './auth/users';
+import { simulator } from './simulation/engine';
+import { attachRealtime } from './realtime';
 
 seedUsers();
-createApp().listen(config.port, () => {
-  console.log(`[api] listening on http://localhost:${config.port}`);
+const server = createServer(createApp());
+attachRealtime(server, simulator);
+
+// Ten minutes of backdated simulated history so charts are populated immediately.
+simulator.warmUp(Math.round(600_000 / simulator.tickMs));
+simulator.start();
+
+server.listen(config.port, () => {
+  console.log(`[api] listening on http://localhost:${config.port} (WebSocket /ws, tick ${simulator.tickMs} ms)`);
   console.log(`[api] staff login ${staffLoginEnabled() ? 'enabled (demo accounts)' : 'disabled (set DEMO_STAFF_PASSWORD)'}`);
 });
+
+const shutdown = () => {
+  simulator.stop();
+  server.close(() => process.exit(0));
+};
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

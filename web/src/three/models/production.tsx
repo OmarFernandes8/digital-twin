@@ -156,3 +156,81 @@ export function HCylPipe({ len, position }: { len: number; position: [number, nu
     </HCyl>
   );
 }
+
+/**
+ * Bearing test rig modelled on the PRONOSTIA platform: drive motor, shaft on two
+ * support bearings, the test bearing in its housing, a pneumatic jack applying the
+ * radial load, and horizontal / vertical accelerometers on the housing.
+ */
+export function BearingRig({ speed }: ModelProps) {
+  const shaft = useSpin(speed, 16, 'x');
+  return (
+    <group>
+      <Box size={[3.6, 0.5, 1.3]} position={[0, 0.25, 0]}>
+        <Metal color="#334155" rough={0.7} />
+      </Box>
+      <Box size={[3.4, 0.08, 1.1]} position={[0, 0.54, 0]}>
+        <Metal color="#64748b" />
+      </Box>
+      <SmallMotor r={0.3} len={0.8} position={[-1.25, 0.95, 0]} />
+      <group ref={shaft} position={[0.35, 0.95, 0]}>
+        <HCyl r={0.06} len={2.2}>
+          <Metal color="#e2e8f0" rough={0.2} metal={0.9} />
+        </HCyl>
+        <Box size={[0.9, 0.03, 0.03]} position={[-0.3, 0.07, 0]}>
+          <meshStandardMaterial color={C.safety} />
+        </Box>
+      </group>
+      {[-0.45, 0.45].map((x) => (
+        <group key={x} position={[x, 0.75, 0]}>
+          <Box size={[0.28, 0.42, 0.5]}>
+            <Paint color="#1e3a5f" />
+          </Box>
+        </group>
+      ))}
+      {/* Test bearing housing with a highlighted bearing ring */}
+      <group position={[1.15, 0.95, 0]}>
+        <Box size={[0.42, 0.62, 0.62]}>
+          <Metal color="#94a3b8" />
+        </Box>
+        <mesh rotation={[0, 0, Math.PI / 2]} position={[0.22, 0, 0]}>
+          <torusGeometry args={[0.16, 0.045, 12, 32]} />
+          <meshStandardMaterial color="#22d3ee" emissive="#0891b2" emissiveIntensity={0.8} />
+        </mesh>
+        {/* Accelerometers: horizontal (side) and vertical (top) */}
+        <Box size={[0.1, 0.1, 0.12]} position={[0, 0, 0.37]}>
+          <meshStandardMaterial color="#f59e0b" emissive="#f59e0b" emissiveIntensity={0.3} />
+        </Box>
+        <Box size={[0.1, 0.12, 0.1]} position={[0, 0.37, 0.12]}>
+          <meshStandardMaterial color="#f59e0b" emissive="#f59e0b" emissiveIntensity={0.3} />
+        </Box>
+      </group>
+      {/* Pneumatic jack applying radial load from above */}
+      <group position={[1.15, 0, -0.05]}>
+        <mesh position={[0, 1.75, 0]} castShadow>
+          <cylinderGeometry args={[0.16, 0.16, 0.8, 20]} />
+          <Paint color="#b91c1c" />
+        </mesh>
+        <mesh position={[0, 1.3, 0]}>
+          <cylinderGeometry args={[0.05, 0.05, 0.3, 12]} />
+          <Metal color="#e2e8f0" />
+        </mesh>
+        {[-0.35, 0.35].map((x) => (
+          <Box key={x} size={[0.08, 1.7, 0.08]} position={[x, 1.4, 0]}>
+            <Metal color={C.frame} />
+          </Box>
+        ))}
+        <Box size={[0.8, 0.1, 0.2]} position={[0, 2.2, 0]}>
+          <Metal color={C.frame} />
+        </Box>
+      </group>
+      {/* Data acquisition box */}
+      <Box size={[0.5, 0.6, 0.3]} position={[-1.4, 0.85, 0.75]}>
+        <meshStandardMaterial color="#0f172a" />
+      </Box>
+      <Box size={[0.36, 0.2, 0.02]} position={[-1.4, 0.95, 0.91]}>
+        <meshStandardMaterial color="#020617" emissive="#22d3ee" emissiveIntensity={0.6} />
+      </Box>
+    </group>
+  );
+}

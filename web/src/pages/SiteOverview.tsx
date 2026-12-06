@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Eye, EyeOff, Home, List, Search, X } from 'lucide-react';
+import { summarizeThresholds, evaluateSensor } from '@dt/shared';
 import { useSite } from '../store/site';
+import { useLive } from '../store/live';
+import { LEVEL_META, formatValue } from '../lib/sensors';
+import { ThresholdBadge, UpdatedAgo } from '../components/live/StatusBits';
 import { SiteScene } from '../three/SiteScene';
 import { DataModeBadge, StatePill } from '../components/ui/badges';
 import { STATE_META } from '../lib/format';
@@ -71,6 +75,7 @@ function MachineList() {
 
 function SelectedPanel() {
   const { machines, states, areas, selectedId, showOverview } = useSite();
+  const reading = useLive((s) => (selectedId ? s.latest[selectedId] : undefined));
   const m = machines.find((x) => x.id === selectedId);
   if (!m) return null;
   const st = states[m.id];
@@ -89,22 +94,24 @@ function SelectedPanel() {
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         {st && <StatePill state={st.state} />}
+        <ThresholdBadge machine={m} reading={reading} />
         {st && <DataModeBadge mode={st.dataMode} />}
       </div>
+      <div className="mt-2 text-[11px] text-slate-500"><UpdatedAgo ts={reading?.ts} /></div>
       {st?.note && <p className="mt-2 text-xs text-slate-400">{st.note}</p>}
       <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-        <div className="rounded-lg border border-ink-600 bg-ink-900/60 p-2">
-          <div className="text-slate-500">Speed</div>
-          <div className="font-mono text-sm text-white">{st ? Math.round(st.rpm) : '—'} rpm</div>
-        </div>
-        <div className="rounded-lg border border-ink-600 bg-ink-900/60 p-2">
-          <div className="text-slate-500">Sensors configured</div>
-          <div className="font-mono text-sm text-white">{m.sensors.length}</div>
-        </div>
+        {m.sensors.filter((s) => s.primary).slice(0, 4).map((s) => {
+          const v = reading?.values[s.key];
+          const l = evaluateSensor(s, v, reading?.state);
+          return (
+            <div key={s.key} className="rounded-lg border border-ink-600 bg-ink-900/60 p-2" style={{ borderColor: l === 'warning' || l === 'critical' ? LEVEL_META[l].hex : undefined }}>
+              <div className="truncate text-slate-500">{s.label}</div>
+              <div className="font-mono text-sm tabular-nums text-white">{formatValue(s, v)} <span className="text-[10px] text-slate-400">{s.unit}</span></div>
+            </div>
+          );
+        })}
       </div>
-      <div className="mt-2 text-[11px] text-slate-500">
-        Measured: {m.sensors.map((s) => s.label).join(' · ')}
-      </div>
+      <div className="mt-2 text-[11px] text-slate-500">{m.sensors.length} sensors · open the dashboard for all readings and charts</div>
       <div className="mt-4 flex gap-2">
         <Link to={`/machines/${m.id}`} className="btn-primary flex-1">
           Open dashboard <ArrowRight size={15} />
@@ -122,6 +129,11 @@ export function SiteOverview() {
   const list = Object.values(states);
   const running = list.filter((s) => s.state === 'running').length;
   const stopped = list.filter((s) => s.state !== 'running').length;
+  const latest = useLive((s) => s.latest);
+  const alarms = machines.filter((m) => {
+    const l = summarizeThresholds(m, latest[m.id]).level;
+    return l === 'warning' || l === 'critical';
+  }).length;
   const [listOpen, setListOpen] = useState(() => window.innerWidth >= 1280);
   useEffect(() => {
     // On narrower screens close the list when a machine is chosen so the 3D view stays visible.
@@ -152,10 +164,11 @@ export function SiteOverview() {
           <Kpi label="Machines" value={machines.length} hint={`${areas.length} site areas`} />
           <Kpi label="Running" value={running} color="#22d3ee" hint="simulated state" />
           <Kpi label="Stopped / offline" value={stopped} color="#94a3b8" />
+          <Kpi label="Threshold alerts" value={alarms} color={alarms ? '#facc15' : '#22c55e'} hint={alarms ? 'machines outside limits' : 'all within limits'} />
           <div className="panel hidden px-4 py-3 md:block">
             <div className="panel-title">Data source</div>
             <div className="mt-2"><DataModeBadge mode="SIMULATION" long /></div>
-            <div className="mt-1 text-[11px] text-slate-500">Sensor streaming starts in Phase 2</div>
+            <div className="mt-1 text-[11px] text-slate-500">Generated readings, updated every 2 s</div>
           </div>
         </div>
 

@@ -15,13 +15,13 @@ async function login(email: string): Promise<string> {
   return res.body.token;
 }
 
-test('public visitors can load the site with all 12 machines', async () => {
+test('public visitors can load the site with all 13 machines', async () => {
   const res = await request(app).get('/api/site');
   assert.equal(res.status, 200);
-  assert.equal(res.body.machines.length, 12);
-  assert.equal(res.body.states.length, 12);
+  assert.equal(res.body.machines.length, 13);
+  assert.equal(res.body.states.length, 13);
   const ids = new Set(res.body.machines.map((m: { id: string }) => m.id));
-  assert.equal(ids.size, 12, 'machine ids are unique');
+  assert.equal(ids.size, 13, 'machine ids are unique');
 });
 
 test('each machine type has its own sensor set', async () => {

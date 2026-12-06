@@ -2,10 +2,12 @@ import { useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import type { Mesh, MeshBasicMaterial } from 'three';
-import type { MachineConfig, MachineRuntimeState } from '@dt/shared';
+import { summarizeThresholds, evaluateSensor, type MachineConfig, type MachineRuntimeState } from '@dt/shared';
 import { MODEL_REGISTRY } from './registry';
 import { MODE_META, STATE_META } from '../lib/format';
 import { useSite } from '../store/site';
+import { useLive } from '../store/live';
+import { LEVEL_META, formatValue } from '../lib/sensors';
 
 interface Props {
   machine: MachineConfig;
@@ -27,6 +29,10 @@ export function MachineObject({ machine, state, interactive = true }: Props) {
   const select = useSite((s) => s.select);
   const hover = useSite((s) => s.hover);
   const [pointer, setPointer] = useState(false);
+  const reading = useLive((s) => s.latest[machine.id]);
+  const threshold = summarizeThresholds(machine, reading).level;
+  const alarm = threshold === 'warning' || threshold === 'critical';
+  const dotHex = alarm ? LEVEL_META[threshold].hex : STATE_META[state?.state ?? 'offline'].hex;
 
   const ring = useRef<Mesh>(null);
   const status = STATE_META[state?.state ?? 'offline'];
@@ -48,7 +54,7 @@ export function MachineObject({ machine, state, interactive = true }: Props) {
   };
 
   const Model = entry.Component;
-  const ringColor = selected ? '#22d3ee' : status.hex;
+  const ringColor = selected ? '#22d3ee' : alarm ? LEVEL_META[threshold].hex : status.hex;
 
   return (
     <group position={[machine.position[0], 0, machine.position[1]]}>
@@ -85,7 +91,7 @@ export function MachineObject({ machine, state, interactive = true }: Props) {
               selected ? 'border-accent bg-accent/20 text-white' : 'border-ink-500/80 bg-ink-900/75 text-slate-200'
             }`}
           >
-            <span className="h-1.5 w-1.5 rounded-full glow-dot" style={{ color: status.hex, background: status.hex }} />
+            <span className="h-1.5 w-1.5 rounded-full glow-dot" style={{ color: dotHex, background: dotHex }} />
             {machine.id}
           </div>
         </Html>
@@ -93,7 +99,7 @@ export function MachineObject({ machine, state, interactive = true }: Props) {
 
       {interactive && pointer && !selected && (
         <Html position={[0, entry.labelHeight, 0]} zIndexRange={[6, 0]} style={{ pointerEvents: 'none', transform: 'translate(18px, -50%)' }}>
-          <div className="panel w-60 p-3 text-xs">
+          <div className="panel w-64 p-3 text-xs">
             <div className="flex items-center justify-between">
               <span className="font-mono text-[11px] text-accent">{machine.id}</span>
               <span className={`chip ${MODE_META[state?.dataMode ?? 'SIMULATION'].className}`}>
@@ -107,8 +113,20 @@ export function MachineObject({ machine, state, interactive = true }: Props) {
               <dd className="text-right font-medium" style={{ color: status.hex }}>{status.label}</dd>
               <dt className="text-slate-500">Speed</dt>
               <dd className="text-right font-mono text-slate-200">{state ? `${Math.round(state.rpm)} rpm` : '—'}</dd>
-              <dt className="text-slate-500">Sensors</dt>
-              <dd className="text-right text-slate-200">{machine.sensors.length} configured</dd>
+              {machine.sensors.filter((s) => s.primary).map((s) => {
+                const v = reading?.values[s.key];
+                const l = evaluateSensor(s, v, reading?.state);
+                return (
+                  <div key={s.key} className="contents">
+                    <dt className="truncate text-slate-500">{s.label}</dt>
+                    <dd className="text-right font-mono" style={{ color: l === 'normal' || l === 'unknown' ? '#e2e8f0' : LEVEL_META[l].hex }}>
+                      {formatValue(s, v)} {s.unit}
+                    </dd>
+                  </div>
+                );
+              })}
+              <dt className="text-slate-500">Thresholds</dt>
+              <dd className="text-right" style={{ color: LEVEL_META[threshold].hex }}>{LEVEL_META[threshold].label}</dd>
             </dl>
             <div className="mt-2 border-t border-ink-600 pt-2 text-[11px] text-slate-500">Click to focus and open its dashboard</div>
           </div>

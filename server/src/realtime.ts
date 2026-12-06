@@ -1,0 +1,49 @@
+import type { Server } from 'node:http';
+import { WebSocketServer, WebSocket } from 'ws';
+import type { ServerMessage } from '@dt/shared';
+import { getStates, onStateChange } from './machines/stateStore';
+import type { Simulator } from './simulation/engine';
+
+/**
+ * Pushes readings and machine states to every connected browser over /ws.
+ * The stream carries only public demonstration data; anything sensitive stays on REST routes
+ * that check permissions.
+ */
+export function attachRealtime(server: Server, sim: Simulator): WebSocketServer {
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
+  const alive = new WeakMap<WebSocket, boolean>();
+
+  const send = (ws: WebSocket, msg: ServerMessage) => {
+    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+  };
+  const broadcast = (msg: ServerMessage) => {
+    const data = JSON.stringify(msg);
+    for (const ws of wss.clients) if (ws.readyState === WebSocket.OPEN) ws.send(data);
+  };
+
+  wss.on('connection', (ws) => {
+    alive.set(ws, true);
+    ws.on('pong', () => alive.set(ws, true));
+    ws.on('message', () => {
+      // Clients do not send commands over this channel.
+    });
+    send(ws, { type: 'hello', tickMs: sim.tickMs, states: getStates(), latest: sim.allLatest() });
+  });
+
+  sim.onTick((readings) => broadcast({ type: 'tick', readings, states: getStates() }));
+  onStateChange(() => broadcast({ type: 'tick', readings: [], states: getStates() }));
+
+  // Drop connections that stop answering pings.
+  const heartbeat = setInterval(() => {
+    for (const ws of wss.clients) {
+      if (!alive.get(ws)) {
+        ws.terminate();
+        continue;
+      }
+      alive.set(ws, false);
+      ws.ping();
+    }
+  }, 30000);
+  wss.on('close', () => clearInterval(heartbeat));
+  return wss;
+}

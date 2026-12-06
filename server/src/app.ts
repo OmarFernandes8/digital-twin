@@ -7,6 +7,7 @@ import { authenticate } from './auth/middleware';
 import { siteRouter } from './routes/site';
 import { authRouter } from './routes/auth';
 import { adminRouter } from './routes/admin';
+import { readingsRouter } from './routes/readings';
 
 export function createApp() {
   const app = express();
@@ -19,7 +20,7 @@ export function createApp() {
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', time: new Date().toISOString() });
   });
-  app.use('/api', siteRouter, authRouter, adminRouter);
+  app.use('/api', readingsRouter, siteRouter, authRouter, adminRouter);
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found' });
   });

@@ -1,0 +1,105 @@
+import { create } from 'zustand';
+import type { MachineReading, ServerMessage } from '@dt/shared';
+import { api } from '../lib/api';
+import { useSite } from './site';
+
+export type StreamStatus = 'connecting' | 'open' | 'reconnecting';
+const HISTORY_CAP = 450;
+
+interface LiveState {
+  latest: Record<string, MachineReading>;
+  history: Record<string, MachineReading[]>;
+  tickMs: number;
+  status: StreamStatus;
+  lastMessageAt: number | null;
+}
+
+export const useLive = create<LiveState>(() => ({
+  latest: {},
+  history: {},
+  tickMs: 2000,
+  status: 'connecting',
+  lastMessageAt: null,
+}));
+
+function wsUrl(): string {
+  const base = import.meta.env.VITE_API_URL as string | undefined;
+  if (base) return base.replace(/^http/, 'ws').replace(/\/$/, '') + '/ws';
+  return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+}
+
+function append(history: Record<string, MachineReading[]>, readings: MachineReading[]) {
+  const next = { ...history };
+  for (const r of readings) {
+    const arr = next[r.machineId] ?? [];
+    if (arr.length && arr[arr.length - 1].seq >= r.seq) continue;
+    const grown = [...arr, r];
+    next[r.machineId] = grown.length > HISTORY_CAP ? grown.slice(-HISTORY_CAP) : grown;
+  }
+  return next;
+}
+
+async function loadHistory() {
+  const res = await api<{ tickMs: number; readings: Record<string, MachineReading[]> }>('/readings/recent?limit=300');
+  useLive.setState((s) => {
+    // Merge: server history first, then anything already received over the socket.
+    const merged: Record<string, MachineReading[]> = {};
+    for (const [id, list] of Object.entries(res.readings)) {
+      const lastSeq = list.length ? list[list.length - 1].seq : 0;
+      merged[id] = [...list, ...(s.history[id] ?? []).filter((r) => r.seq > lastSeq)].slice(-HISTORY_CAP);
+    }
+    return { history: merged, tickMs: res.tickMs };
+  });
+}
+
+/**
+ * Opens the realtime stream. Readings and machine states arrive every tick; the
+ * site store's states are replaced from the same message so the 3D view and
+ * dashboards always show the same authoritative state.
+ */
+export function connectLive(): () => void {
+  let ws: WebSocket | null = null;
+  let retry = 0;
+  let closed = false;
+  let timer: number | undefined;
+
+  const open = () => {
+    ws = new WebSocket(wsUrl());
+    ws.onopen = () => {
+      retry = 0;
+      useLive.setState({ status: 'open' });
+    };
+    ws.onmessage = (ev) => {
+      const msg = JSON.parse(ev.data as string) as ServerMessage;
+      const states = Object.fromEntries(msg.states.map((s) => [s.id, s]));
+      useSite.setState({ states, connection: 'online', lastSync: new Date().toISOString() });
+      if (msg.type === 'hello') {
+        useLive.setState({
+          tickMs: msg.tickMs,
+          latest: Object.fromEntries(msg.latest.map((r) => [r.machineId, r])),
+          lastMessageAt: Date.now(),
+        });
+        void loadHistory().catch(() => undefined);
+      } else if (msg.readings.length) {
+        useLive.setState((s) => ({
+          latest: { ...s.latest, ...Object.fromEntries(msg.readings.map((r) => [r.machineId, r])) },
+          history: append(s.history, msg.readings),
+          lastMessageAt: Date.now(),
+        }));
+      }
+    };
+    ws.onclose = () => {
+      if (closed) return;
+      useLive.setState({ status: 'reconnecting' });
+      useSite.setState({ connection: 'offline' });
+      const delay = Math.min(10000, 1000 * 2 ** retry++);
+      timer = window.setTimeout(open, delay);
+    };
+  };
+  open();
+  return () => {
+    closed = true;
+    window.clearTimeout(timer);
+    ws?.close();
+  };
+}

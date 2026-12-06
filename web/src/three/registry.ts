@@ -12,7 +12,7 @@ import {
   WaterPump,
   WindTurbine,
 } from './models/rotating';
-import { CncMachine, Conveyor } from './models/production';
+import { BearingRig, CncMachine, Conveyor } from './models/production';
 
 export interface ModelEntry {
   Component: ComponentType<ModelProps>;
@@ -38,5 +38,6 @@ export const MODEL_REGISTRY: Record<MachineType, ModelEntry> = {
   cooling_fan: { Component: CoolingFan, focusHeight: 4, focusDistance: 15, labelHeight: 7, ringRadius: 3.4 },
   centrifugal_pump: { Component: CentrifugalPump, focusHeight: 0.8, focusDistance: 6.5, labelHeight: 2.4, ringRadius: 1.8 },
   hydraulic_pump: { Component: HydraulicPump, focusHeight: 1, focusDistance: 7, labelHeight: 3, ringRadius: 1.9 },
+  bearing_rig: { Component: BearingRig, focusHeight: 1, focusDistance: 7, labelHeight: 3, ringRadius: 2.3 },
   water_pump: { Component: WaterPump, focusHeight: 0.8, focusDistance: 7.5, labelHeight: 2.6, ringRadius: 2.2 },
 };
