@@ -8,14 +8,15 @@ import { useAuth, useRole } from '../../store/auth';
 import { startSiteSync, useSite } from '../../store/site';
 import { DataModeBadge } from '../ui/badges';
 import { timeAgo } from '../../lib/format';
+import { AlertBell } from '../alerts/AlertBell';
 
 const NAV: Array<{ to: string; label: string; icon: typeof Boxes; permission?: Permission; end?: boolean }> = [
   { to: '/', label: 'Site Overview', icon: Boxes, end: true },
   { to: '/machines', label: 'Machines', icon: LayoutGrid },
   { to: '/data', label: 'Historical Data', icon: Database },
   { to: '/ai', label: 'Agentic AI Center', icon: Bot, permission: 'ai:use' },
-  { to: '/compare', label: 'Comparison', icon: GitCompareArrows },
-  { to: '/maintenance', label: 'Maintenance', icon: Wrench, permission: 'maintenance:manage' },
+  { to: '/compare', label: 'Comparison', icon: GitCompareArrows, permission: 'machine:view-detail' },
+  { to: '/maintenance', label: 'Maintenance', icon: Wrench, permission: 'alerts:view' },
   { to: '/control', label: 'Machine Control', icon: Power, permission: 'control:request' },
   { to: '/staff', label: 'Staff Management', icon: Users, permission: 'users:manage' },
 ];
@@ -93,7 +94,7 @@ function TopBar() {
   }, []);
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-4 border-b border-ink-700 bg-ink-900/70 px-4 backdrop-blur">
+    <header className="relative z-30 flex h-14 shrink-0 items-center gap-4 border-b border-ink-700 bg-ink-900/70 px-4 backdrop-blur">
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-semibold text-white">{name || 'Industrial Digital Twin'}</div>
       </div>
@@ -105,6 +106,7 @@ function TopBar() {
         {connection === 'offline' ? <WifiOff size={14} /> : <Wifi size={14} />}
         {connection === 'online' ? 'Data stream connected' : connection === 'offline' ? 'Reconnecting…' : 'Connecting…'}
       </div>
+      <AlertBell />
       <Clock />
       <div className="h-6 w-px bg-ink-600" />
       {user ? (

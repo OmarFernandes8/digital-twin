@@ -69,7 +69,8 @@ function header(m: MachineConfig, user: PublicUser) {
 export async function liveReport(machineId: string, user: PublicUser, answer?: AiAnswer): Promise<MaintenanceReport> {
   const m = getMachine(machineId);
   if (!m) throw new ReportError('Unknown machine');
-  const a = answer && answer.machineIds.includes(m.id) ? answer : await ask(`Generate a maintenance report for ${m.id}`, m.id);
+  // Reuse the answer the user saw only when it is about this machine alone.
+  const a = answer && answer.machineIds.length === 1 && answer.machineIds[0] === m.id ? answer : await ask(`Generate a maintenance report for ${m.id}`, m.id);
   const r = simulator.latest(m.id);
   const h = liveAnalysis.get(m.id);
   const st = getState(m.id);
@@ -83,7 +84,7 @@ export async function liveReport(machineId: string, user: PublicUser, answer?: A
     dataSource: {
       mode: 'SIMULATION',
       description: `Live simulated sensor stream (not physical sensors)${st?.scenario ? `, with the simulated fault "${st.scenario.title}" injected for demonstration` : ''}.`,
-      period: first && r ? `${first.ts} to ${r.ts} (last 10 minutes)` : 'No readings',
+      period: first && r ? `${first.ts.slice(0, 10)} ${first.ts.slice(11, 19)} to ${r.ts.slice(11, 19)} UTC (last ${Math.max(1, Math.round((Date.parse(r.ts) - Date.parse(first.ts)) / 60_000))} minutes)` : 'No readings',
       datasetId: null,
     },
     health: { score: h?.score ?? null, status: h?.status ?? 'unavailable', components: (h?.components ?? []).map(({ label, penalty, reason }) => ({ label, penalty, reason })) },

@@ -16,6 +16,7 @@ import { MachineViewer } from '../../three/MachineViewer';
 import { HealthCard } from '../health/HealthBits';
 import { ChartCursor, ReplayChart, type SeriesPoint } from './ReplayChart';
 import { DataModeBadge } from '../ui/badges';
+import { ReplayReportButton } from './ReplayReportButton';
 
 const SPEEDS = [1, 5, 20, 60, 200];
 const HEALTH_BANDS = [
@@ -207,6 +208,7 @@ export function DatasetReplay({ datasetId, machine }: { datasetId: string; machi
               {SPEEDS.map((s) => <option key={s} value={s}>{s} readings/s</option>)}
             </select>
           </label>
+          <ReplayReportButton machineId={machine.id} datasetId={datasetId} cursor={cur} />
         </div>
         <input type="range" min={0} max={n - 1} value={cursor} onChange={(e) => seekIndex(Number(e.target.value))}
           className="w-full accent-cyan-400" aria-label="Playback position" />

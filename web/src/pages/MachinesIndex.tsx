@@ -6,6 +6,7 @@ import { formatValue } from '../lib/sensors';
 import { ThresholdBadge } from '../components/live/StatusBits';
 import { DataModeBadge, StatePill } from '../components/ui/badges';
 import { HealthBadge } from '../components/health/HealthBits';
+import { ScenarioChip } from '../components/maintenance/Bits';
 
 export function MachinesIndex() {
   const { machines, states, areas } = useSite();
@@ -28,6 +29,7 @@ export function MachinesIndex() {
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-xs text-accent">{m.id}</span>
                     {st && <StatePill state={st.state} />}
+                    <ScenarioChip scenario={st?.scenario} />
                   </div>
                   <div className="mt-1 font-semibold text-white">{m.name}</div>
                   <div className="text-xs text-slate-400">{m.typeLabel}</div>

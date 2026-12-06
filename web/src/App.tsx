@@ -7,7 +7,10 @@ import { Login } from './pages/Login';
 import { Profile } from './pages/Profile';
 import { Staff } from './pages/Staff';
 import { HistoricalData, ReplayPage } from './pages/HistoricalData';
-import { AiCenter, Comparison, Control, Maintenance, NotFound } from './pages/Placeholders';
+import { Control, NotFound } from './pages/Placeholders';
+import { AiCenter } from './pages/AiCenter';
+import { Comparison } from './pages/Comparison';
+import { Maintenance } from './pages/Maintenance';
 
 export default function App() {
   return (

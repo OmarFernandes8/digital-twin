@@ -26,7 +26,7 @@ simulated, permission-controlled machine operations.
 ```bash
 npm install
 npm run dev        # API on :4000, web on http://localhost:5173
-npm test           # server tests (permissions, simulation, thresholds, WebSocket, datasets, import, health)
+npm test           # server tests (permissions, simulation, WebSocket, datasets, health, alerts, assistant, reports)
 npm run build      # production build of web and server
 ```
 
@@ -41,9 +41,55 @@ In production, staff login stays disabled unless `DEMO_STAFF_PASSWORD` is set (s
 | 1 | Interface, navigation, auth foundation, 3D site, 12 animated machines | **Done** |
 | 2 | Simulation engine, WebSocket stream, live KPI cards, charts, threshold checks, bearing test rig | **Done** |
 | 3 | CSV import, wind turbine + PRONOSTIA replay, historical playback, health scores, heatmap, anomaly detection | **Done** |
-| 4 | Agentic AI assistant, alerts, reports (PDF), comparison, maintenance tasks | Next |
+| 4 | Agentic AI assistant, alerts, reports (PDF), comparison, maintenance tasks | **Done** |
 | 5 | Simulated controls, approval workflow, database-backed users and roles, audit log | Planned |
 | 6 | Testing, performance, public deployment | Planned |
+
+## Phase 4 notes
+
+- **Simulated fault scenarios.** A healthy simulation never crosses a limit, so the site injects one
+  labelled demonstration fault at a time: gearbox bearing wear (GB-001), pump cavitation (PM-001),
+  loss of compressor cooling (CP-001) and motor lubrication fault (MT-001). Each develops over 4 min,
+  holds 4 min and recovers over 3 min, with a 3 min gap; the first starts a minute after the server
+  starts. The machine shows a "Simulated fault" chip and the assistant names the injected fault in
+  its limitations. Turn them off with `SIM_FAULTS=off`; `SIM_FAULT_START_SEC` sets the first start.
+- **Alerts** (`server/src/alerts`) are raised from live anomaly findings after 3 consecutive flagged
+  readings (2 if critical) or a health score below 60. One alert per machine and sensor; it escalates
+  to critical, counts occurrences, records the peak and is marked "condition cleared" after 30 quiet
+  readings, but stays open until a person resolves it. Operators can report problems. Engineers and
+  supervisors acknowledge, add notes, assign, create tasks and resolve. The notification bell shows
+  counts to everyone (pushed over the WebSocket) and details to staff.
+- **Maintenance Center** (`/maintenance`): priorities, alerts, tasks (open / in progress / completed /
+  cancelled, assignee, due date, notes), inspection history and reports, with a workload view for
+  supervisors. Completing a task requires findings and resolves its alert. Everything is stored in
+  SQLite (migration 2).
+- **Priority score** (0–100, `server/src/maintenance/priority.ts`): (100 − live health) × 0.6 up to 60;
+  unresolved alerts 30 per critical / 12 per warning (half once cleared), up to 40; recorded data
+  0.3 × recent anomaly rate in %, up to 20, plus 10 if the record ends below health 60; 5 if the
+  previous analysis said "Review first". Urgent 60+, high 35+, medium 15+. It ranks attention; it is
+  not a failure prediction.
+- **Agentic AI assistant** (`/ai`, and each machine's Agentic AI Analysis tab). Eight read-only tools
+  (`server/src/ai/tools.ts`): machine list, status, trends, anomaly history, recorded-data evidence,
+  priorities, maintenance history and the cause/action rule base. Two modes:
+  - *Rule-based* (default, labelled "RULE-BASED"): identifies the machine, calls the tools, builds
+    symptoms from flags, out-of-range values, trends and recorded data, looks up possible causes and
+    actions, and sets the priority. If a question assumes a symptom the data does not show, it says so.
+  - *Language model* (when `ANTHROPIC_API_KEY` is set on the server; `AI_MODEL` defaults to
+    `claude-opus-5-5`; `AI_PROVIDER=rules` forces rule-based). The model calls the same tools through
+    the Messages API and submits a structured answer. The key never reaches the browser. If the
+    model is unavailable or declines, the rule-based answer is returned with a notice.
+  In both modes the evidence list is built on the server from tool results, never from model text;
+  causes are shown as "not confirmed"; the required limitations (simulated data, injected faults,
+  unconfirmed causes) are always added; and the assistant cannot control machines. Visitors see three
+  rule-based example answers. Staff are limited to 20 questions per 5 minutes.
+- **Reports** on live data (from the assistant's answer) or on recorded data up to the replay
+  position: machine, data source and period, health and its breakdown, KPIs, anomalies, evidence,
+  possible causes, priority, actions and limitations. Stored with history and downloadable as PDF.
+- **Comparison** (`/compare`, default WT-001 vs WT-002): health, priority, alerts, recommendations,
+  latest readings (only same sensor and unit are compared; others are explained), live and recorded
+  trend charts (recorded data on a "position in the record" axis, since the files have no calendar
+  dates), recorded-data statistics and the previously reported analysis, with the machine needing
+  earlier attention highlighted.
 
 ## Phase 3 notes
 

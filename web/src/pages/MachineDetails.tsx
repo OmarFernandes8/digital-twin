@@ -14,6 +14,8 @@ import { formatRange, MODE_META } from '../lib/format';
 import { api } from '../lib/api';
 import { datasetApi } from '../lib/datasets';
 import { FindingList, HealthBadge, HealthCard } from '../components/health/HealthBits';
+import { MachineAiPanel, MachineMaintenancePanel } from '../components/maintenance/MachinePanels';
+import { ScenarioChip } from '../components/maintenance/Bits';
 import { DatasetReplay } from '../components/replay/DatasetReplay';
 
 type LiveEvent = { machineId: string; ts: string; finding: LiveHealth['findings'][number] };
@@ -236,6 +238,7 @@ export function MachineDetails() {
         <div className="flex flex-wrap gap-2">
           {state && <StatePill state={state.state} />}
           <HealthBadge score={liveHealth?.score} status={liveHealth?.status} />
+          <ScenarioChip scenario={state?.scenario} />
           <ThresholdBadge machine={machine} reading={reading} />
           <DataModeBadge mode={mode} long />
         </div>
@@ -345,21 +348,8 @@ export function MachineDetails() {
           )}
         </div>
       )}
-      {tab === 'Agentic AI Analysis' && (
-        <PhasePanel phase={4} title="Agentic AI analysis for this machine" items={[
-          'Retrieves this machine’s readings, anomalies and trends',
-          'Explains the evidence with values, timestamps and thresholds',
-          'Lists possible causes, clearly marked as not confirmed',
-          'Rule-based feedback labelled as such when no LLM is connected',
-        ]} />
-      )}
-      {tab === 'Maintenance' && (
-        <PhasePanel phase={4} title="Maintenance recommendations" items={[
-          'Inspection priority from anomaly evidence and severity rules',
-          'Suggested actions and generated maintenance reports (PDF)',
-          'Linked alerts and maintenance tasks',
-        ]} />
-      )}
+      {tab === 'Agentic AI Analysis' && <MachineAiPanel machine={machine} />}
+      {tab === 'Maintenance' && <MachineMaintenancePanel machine={machine} />}
       {tab === 'Historical Data' && <MachineHistory machine={machine} />}
       {tab === 'Machine Controls' && (
         <PhasePanel phase={5} title="Simulated machine controls" items={[

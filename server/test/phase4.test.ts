@@ -172,6 +172,11 @@ test('rule-based answers are labelled and grounded in the data', () => {
   assert.deepEqual([...cmp.machineIds].sort(), ['WT-001', 'WT-002']);
   assert.equal(cmp.priority.length, 2);
 
+  const cond = ruleBasedAnswer('Analyse the current condition of WT-002 and recommend maintenance actions');
+  assert.ok(!cond.summary.some((p) => /no current sensor/.test(p)), '"current condition" is not about electrical current');
+  const amps = ruleBasedAnswer('Is the current of WT-002 too high?');
+  assert.ok(amps.summary.some((p) => /no current sensor/.test(p)));
+
   const br = ruleBasedAnswer('Generate a maintenance report for the bearing test rig');
   assert.equal(br.intent, 'report');
   assert.ok(!br.possibleCauses.some((c) => /gear/i.test(c.cause)), 'no gear causes on a rig without gears');

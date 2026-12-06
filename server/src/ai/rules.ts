@@ -75,7 +75,8 @@ const FOCUS: Array<{ re: RegExp; match: (s: SensorDefinition) => boolean; label:
   { re: /overheat|temperatur|\bhot\b|\bheat/i, match: (s) => s.kind === 'temperature', label: 'temperature' },
   { re: /pressure/i, match: (s) => s.kind === 'pressure', label: 'pressure' },
   { re: /\bflow|airflow/i, match: (s) => s.kind === 'flow', label: 'flow' },
-  { re: /current|\bamps?\b/i, match: (s) => s.kind === 'current', label: 'current' },
+  // "current" as in electrical current, not "the current condition"
+  { re: /\bcurrent\b(?!\s+(condition|state|status|health|situation|readings?|values?|data|priority))|\bamps?\b|amperage/i, match: (s) => s.kind === 'current', label: 'current' },
   { re: /\brpm\b|\bspeed\b/i, match: (s) => s.kind === 'speed', label: 'speed' },
 ];
 

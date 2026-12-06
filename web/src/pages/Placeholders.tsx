@@ -14,51 +14,6 @@ function Page({ title, intro, children }: { title: string; intro: string; childr
   );
 }
 
-export function AiCenter() {
-  return (
-    <RequirePermission permission="ai:use">
-      <Page title="Agentic AI Center" intro="Ask questions about machine condition, causes and maintenance priorities.">
-        <PhasePanel phase={4} title="AI maintenance assistant" items={[
-          'Chat grounded in each machine’s readings and anomalies',
-          '“Which machine should be inspected first?”',
-          '“Compare the health of the two wind turbines”',
-          'Structured maintenance reports with evidence and limitations',
-          'LLM credentials kept on the server; rule-based mode clearly labelled',
-          'Recommends only: cannot bypass control approvals',
-        ]} />
-      </Page>
-    </RequirePermission>
-  );
-}
-
-export function Comparison() {
-  return (
-    <Page title="Machine Comparison" intro="Compare two machines side by side.">
-      <PhasePanel phase={4} title="Side-by-side comparison" items={[
-        'Pick any two machines; only compatible metrics are compared',
-        'WT-001 vs WT-002: RMS, kurtosis, crest factor, RPM trends',
-        'Anomaly percentages, health scores and priorities',
-        'Highlights which machine needs earlier diagnostic attention',
-      ]} />
-    </Page>
-  );
-}
-
-export function Maintenance() {
-  return (
-    <RequirePermission permission="maintenance:manage">
-      <Page title="Maintenance Center" intro="Alerts, inspection priorities, tasks and history.">
-        <PhasePanel phase={4} title="Maintenance management" items={[
-          'Alert inbox with acknowledge, assign and notes',
-          'Maintenance tasks stored in the database',
-          'Priority list from anomaly evidence and severity rules',
-          'Report and inspection history',
-        ]} />
-      </Page>
-    </RequirePermission>
-  );
-}
-
 export function Control() {
   return (
     <RequirePermission permission="control:request">
