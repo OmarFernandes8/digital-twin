@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Eye, EyeOff, Filter, Flame, Home, List, Pause, Play, Car, Search, Square, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Filter, Flame, Home, List, Pause, Play, Car, PanelsTopLeft, Search, Square, X } from 'lucide-react';
 import { actionAllowedFrom, can, CONTROL_ACTIONS, summarizeThresholds, evaluateSensor, type ControlAction, type MachineConfig, type OperatingState } from '@dt/shared';
 import { useAuth, useRole } from '../store/auth';
 import { cx } from '../lib/controls';
@@ -255,6 +255,19 @@ export function SiteOverview() {
     return l === 'warning' || l === 'critical';
   }).length;
   const [listOpen, setListOpen] = useState(() => window.innerWidth >= 1280);
+  // Hide the summary cards and the machine list for a clear view of the 3D site (remembered, H key).
+  const [panelsHidden, setPanelsHidden] = useState(() => localStorage.getItem('dt-hide-panels') === '1');
+  useEffect(() => localStorage.setItem('dt-hide-panels', panelsHidden ? '1' : '0'), [panelsHidden]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.key.toLowerCase() !== 'h' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return;
+      setPanelsHidden((v) => !v);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   useEffect(() => {
     // On narrower screens close the list when a machine is chosen so the 3D view stays visible.
     return useSite.subscribe((s, prev) => {
@@ -280,7 +293,7 @@ export function SiteOverview() {
       )}
 
       <div className="pointer-events-none absolute inset-0 z-10 flex flex-col gap-3 p-4">
-        <div className="flex flex-wrap gap-3">
+        <div className={`flex flex-wrap gap-3 ${panelsHidden ? 'hidden' : ''}`}>
           <Kpi label="Machines" value={machines.length} hint={`${areas.length} site areas`} />
           <Kpi label="Running" value={running} color="#d7ff3a" hint="simulated state" />
           <Kpi label="Stopped / offline" value={stopped} color="#9aa0a6" />
@@ -294,10 +307,10 @@ export function SiteOverview() {
           </div>
         </div>
 
-        {(filtersOpen || filtersActive(filters)) && <div className="flex"><FilterBar /></div>}
+        {!panelsHidden && (filtersOpen || filtersActive(filters)) && <div className="flex"><FilterBar /></div>}
 
         <div className="flex min-h-0 flex-1 gap-3">
-          {listOpen && (
+          {listOpen && !panelsHidden && (
             <div className="flex min-h-0">
               <MachineList />
             </div>
@@ -309,6 +322,10 @@ export function SiteOverview() {
         </div>
 
         <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+          <button className={`btn-ghost py-1.5 text-xs ${panelsHidden ? 'border-accent text-white' : ''}`} onClick={() => setPanelsHidden((v) => !v)} aria-pressed={panelsHidden}
+            title="Hide or show the summary cards and machine list (H)">
+            <PanelsTopLeft size={14} /> {panelsHidden ? 'Show panels' : 'Hide panels'}
+          </button>
           <button className="btn-ghost py-1.5 text-xs" onClick={showOverview}><Home size={14} /> Full site</button>
           {areas.map((a) => (
             <button key={a.id} className="btn-ghost py-1.5 text-xs" onClick={() => focusArea(a.id)}>
