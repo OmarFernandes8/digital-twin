@@ -205,6 +205,13 @@ const MIGRATIONS: string[] = [
      updated_at TEXT NOT NULL,
      updated_by TEXT
    );`,
+  // 4: simulated operating states survive a server restart (Phase 6)
+  `CREATE TABLE machine_states (
+     machine_id TEXT PRIMARY KEY,
+     state TEXT NOT NULL CHECK (state IN ('running','paused','stopped','offline')),
+     note TEXT,
+     updated_at TEXT NOT NULL
+   );`,
 ];
 
 let db: DatabaseSync | null = null;

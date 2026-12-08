@@ -1,22 +1,30 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
-import { SiteOverview } from './pages/SiteOverview';
-import { MachinesIndex } from './pages/MachinesIndex';
-import { MachineDetails } from './pages/MachineDetails';
-import { Login } from './pages/Login';
-import { Profile } from './pages/Profile';
-import { Staff } from './pages/Staff';
-import { HistoricalData, ReplayPage } from './pages/HistoricalData';
-import { NotFound } from './pages/Placeholders';
-import { Control } from './pages/Control';
-import { Audit } from './pages/Audit';
-import { AiCenter } from './pages/AiCenter';
-import { Comparison } from './pages/Comparison';
-import { Maintenance } from './pages/Maintenance';
+
+// Each page is its own chunk: a visitor downloads the 3D scene, charts or admin screens only when opening them.
+const page = <K extends string>(load: () => Promise<Record<K, React.ComponentType>>, name: K) =>
+  lazy(() => load().then((m) => ({ default: m[name] })));
+
+const SiteOverview = page(() => import('./pages/SiteOverview'), 'SiteOverview');
+const MachinesIndex = page(() => import('./pages/MachinesIndex'), 'MachinesIndex');
+const MachineDetails = page(() => import('./pages/MachineDetails'), 'MachineDetails');
+const Login = page(() => import('./pages/Login'), 'Login');
+const Profile = page(() => import('./pages/Profile'), 'Profile');
+const Staff = page(() => import('./pages/Staff'), 'Staff');
+const HistoricalData = page(() => import('./pages/HistoricalData'), 'HistoricalData');
+const ReplayPage = page(() => import('./pages/HistoricalData'), 'ReplayPage');
+const NotFound = page(() => import('./pages/Placeholders'), 'NotFound');
+const Control = page(() => import('./pages/Control'), 'Control');
+const Audit = page(() => import('./pages/Audit'), 'Audit');
+const AiCenter = page(() => import('./pages/AiCenter'), 'AiCenter');
+const Comparison = page(() => import('./pages/Comparison'), 'Comparison');
+const Maintenance = page(() => import('./pages/Maintenance'), 'Maintenance');
 
 export default function App() {
   return (
     <BrowserRouter>
+      <Suspense fallback={null}>
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route element={<AppShell />}>
@@ -35,6 +43,7 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

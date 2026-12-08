@@ -1,7 +1,7 @@
 import { Router, type Response } from 'express';
 import { z } from 'zod';
 import { requirePermission } from '../auth/middleware';
-import { createUser, getStaffUser, listStaff, setPassword, updateUser, UserError, PASSWORD_MIN } from '../auth/users';
+import { createUser, getStaffUser, listStaff, setPassword, updateUser, UserError, PASSWORD_MIN, isLockedDemoAccount, DEMO_LOCKED } from '../auth/users';
 import { audit, listAudit, staffActivity } from '../audit';
 import { getSettings, updateSettings } from '../settings';
 
@@ -48,6 +48,7 @@ const UserPatch = z.object({
 });
 adminRouter.patch('/admin/users/:id', requirePermission('users:manage'), (req, res) => {
   const p = UserPatch.safeParse(req.body);
+  if (isLockedDemoAccount(String(req.params.id))) return res.status(403).json({ error: DEMO_LOCKED });
   if (!p.success) return bad(res, p.error);
   try {
     const { before, after } = updateUser(String(req.params.id), p.data, req.user!.id);
@@ -69,6 +70,7 @@ adminRouter.patch('/admin/users/:id', requirePermission('users:manage'), (req, r
 const Reset = z.object({ password: z.string().min(PASSWORD_MIN).max(200) });
 adminRouter.post('/admin/users/:id/password', requirePermission('users:manage'), (req, res) => {
   const p = Reset.safeParse(req.body);
+  if (isLockedDemoAccount(String(req.params.id))) return res.status(403).json({ error: DEMO_LOCKED });
   if (!p.success) return bad(res, p.error);
   try {
     const id = String(req.params.id);

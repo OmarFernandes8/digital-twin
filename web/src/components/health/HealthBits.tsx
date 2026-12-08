@@ -19,7 +19,7 @@ interface Component {
 export function HealthBadge({ score, status, compact = false }: { score: number | null | undefined; status: HealthStatus | undefined; compact?: boolean }) {
   const meta = HEALTH_META[status ?? 'unavailable'];
   return (
-    <span className={`chip ${meta.className}`} title={`Health score: ${meta.label}`}>
+    <span className={`chip ${meta.className}`} title={status === 'unavailable' || !status ? 'Not scored: health is calculated only while a machine is running with data' : `Health score: ${meta.label}`}>
       <span className="h-1.5 w-1.5 rounded-full bg-current" />
       {compact ? (score ?? '—') : `Health ${score ?? '—'}${score !== null && score !== undefined ? '/100' : ''}`}
     </span>

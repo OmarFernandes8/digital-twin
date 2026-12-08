@@ -229,7 +229,7 @@ export function MachineDetails() {
         <div className="grid h-12 w-12 place-items-center rounded-2xl border border-accent/40 bg-accent/10 text-accent">
           {machine.type === 'bearing_rig' ? <FlaskConical size={22} /> : <Boxes size={22} />}
         </div>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[16rem] flex-1">
           <div className="font-mono text-xs text-accent">{machine.id}</div>
           <h1 className="text-xl font-semibold text-white">{machine.name}</h1>
           <div className="text-sm text-slate-400">{machine.typeLabel} · Area {area?.code} {area?.name}</div>

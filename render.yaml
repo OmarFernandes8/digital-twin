@@ -1,0 +1,36 @@
+# Render Blueprint: one web service that serves both the API and the built website.
+# In Render: New > Blueprint > connect this repository > Apply.
+services:
+  - type: web
+    name: digital-twin-demo
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: WEB_DIST
+        value: ../web/dist
+      # Signs login tokens. Render generates a random value once.
+      - key: JWT_SECRET
+        generateValue: true
+      # Shared logins for the four staff roles, listed on the sign-in page so examiners can try them.
+      # This password is public on purpose; the demo accounts are read-only while PUBLIC_DEMO_LOGINS is on.
+      - key: DEMO_STAFF_PASSWORD
+        value: giu-demo-2026
+      - key: PUBLIC_DEMO_LOGINS
+        value: "true"
+      # The assistant stays rule-based.
+      - key: AI_PROVIDER
+        value: rules
+    # The free plan has no persistent disk: the database (tasks, audit log, control requests)
+    # starts fresh after each deploy or restart. To keep it, use a paid plan and uncomment:
+    # disk:
+    #   name: data
+    #   mountPath: /var/data
+    #   sizeGB: 1
+    # and add an environment variable DB_FILE=/var/data/twin.db

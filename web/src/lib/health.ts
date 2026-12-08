@@ -4,7 +4,7 @@ export const HEALTH_META: Record<HealthStatus, { label: string; hex: string; cla
   normal: { label: 'Healthy', hex: '#22c55e', className: 'border-ok/40 bg-ok/10 text-ok' },
   warning: { label: 'Degraded', hex: '#facc15', className: 'border-warn/50 bg-warn/10 text-warn' },
   critical: { label: 'Poor', hex: '#ef4444', className: 'border-crit/50 bg-crit/10 text-red-300' },
-  unavailable: { label: 'No data', hex: '#64748b', className: 'border-ink-500 bg-ink-800 text-slate-400' },
+  unavailable: { label: 'Not scored', hex: '#64748b', className: 'border-ink-500 bg-ink-800 text-slate-400' },
 };
 
 export const HEALTH_FILTERS: Array<{ value: HealthStatus | 'all'; label: string }> = [
@@ -12,7 +12,7 @@ export const HEALTH_FILTERS: Array<{ value: HealthStatus | 'all'; label: string 
   { value: 'normal', label: 'Healthy (80–100)' },
   { value: 'warning', label: 'Degraded (60–79)' },
   { value: 'critical', label: 'Poor (below 60)' },
-  { value: 'unavailable', label: 'No data' },
+  { value: 'unavailable', label: 'Not scored (stopped or no data)' },
 ];
 
 export const HEALTH_METHOD = [
@@ -20,7 +20,7 @@ export const HEALTH_METHOD = [
   'Sensor penalty = weight of the sensor kind × a curve rising 0 → 15 (warning) → 35 (critical), at most 40. Vibration weighs 1.0, temperature and statistics 0.9, pressure and flow 0.7, current 0.6, speed 0.4, power 0.3; wind speed is ignored.',
   'Condition penalty = the largest sensor penalty + 25% of the others, at most 60.',
   'Anomaly penalty = 0.8 × the share of recent readings flagged (in %), at most 30.',
-  'Score = 100 − condition penalty − anomaly penalty. 80–100 healthy, 60–79 degraded, below 60 poor; offline or no data is grey.',
+  'Score = 100 − condition penalty − anomaly penalty. 80–100 healthy, 60–79 degraded, below 60 poor; a machine that is stopped, paused, offline or without data is not scored and shows grey.',
 ];
 
 export interface SiteFilters {

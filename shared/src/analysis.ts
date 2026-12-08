@@ -349,7 +349,8 @@ export function computeHealth(
   ctx: AnalysisContext,
 ): HealthAssessment {
   const hasData = !!values && Object.values(values).some((v) => typeof v === 'number');
-  if (state === 'offline' || !hasData) {
+  // A stopped or paused machine is not scored: its readings (zero speed, cooling) say nothing about wear.
+  if (state !== 'running' || !hasData) {
     return { machineId: machine.id, score: null, status: 'unavailable', anomalyRate, components: [] };
   }
   const running = state === 'running';

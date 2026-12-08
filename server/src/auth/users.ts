@@ -85,6 +85,16 @@ export function seedUsers(password = config.demoPassword): void {
   }
 }
 
+/**
+ * On a public demo the shared demo accounts are listed on the sign-in page, so a visitor could otherwise
+ * change their password or role and lock everyone else out. While PUBLIC_DEMO_LOGINS is on they are read-only.
+ */
+export function isLockedDemoAccount(id: string): boolean {
+  return config.publicDemoLogins && DEMO_ACCOUNTS.some((a) => a.id === id);
+}
+export const DEMO_LOCKED = 'Shared demo accounts cannot be changed on the public demo. Create a new staff account to try this.';
+const isDemoEmail = (email: string) => DEMO_ACCOUNTS.some((a) => a.email === email);
+
 export function staffLoginEnabled(): boolean {
   return (getDb().prepare('SELECT COUNT(*) AS n FROM users WHERE active = 1').get() as { n: number }).n > 0;
 }
@@ -111,7 +121,8 @@ export async function verifyCredentials(email: string, password: string): Promis
   // Compare against a dummy hash for unknown emails so response time does not reveal which exist.
   const ok = await bcrypt.compare(password, r?.password_hash ?? '$2b$10$a8sj1dG8Eu7pqQJMWNBcW.cC6BmUXrgzI0sXKRAD.FZbUZvJBt2A6');
   if (!r || !ok) {
-    failures.set(key, [...(failures.get(key) ?? []), Date.now()]);
+    // A shared demo account's password is public, so locking it would only let one visitor block the others.
+    if (!(config.publicDemoLogins && isDemoEmail(key))) failures.set(key, [...(failures.get(key) ?? []), Date.now()]);
     return { ok: false, reason: 'invalid' };
   }
   if (!r.active) return { ok: false, reason: 'inactive' };

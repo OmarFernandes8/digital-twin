@@ -27,6 +27,11 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
+export interface AuthConfig {
+  staffLoginEnabled: boolean;
+  demoLogins: { password: string; accounts: Array<{ email: string; role: Exclude<PublicUser['role'], 'visitor'>; name: string }> } | null;
+}
+
 export interface SiteResponse {
   name: string;
   areas: SiteArea[];
@@ -40,6 +45,6 @@ export const endpoints = {
   login: (email: string, password: string) =>
     api<{ token: string; user: PublicUser }>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   me: () => api<{ user: PublicUser }>('/auth/me'),
-  authConfig: () => api<{ staffLoginEnabled: boolean }>('/auth/config'),
+  authConfig: () => api<AuthConfig>('/auth/config'),
   users: () => api<PublicUser[]>('/admin/users'),
 };

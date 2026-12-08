@@ -4,6 +4,7 @@ import request from 'supertest';
 import { createApp } from '../src/app';
 import { openDb, getDb } from '../src/db';
 import { seedUsers } from '../src/auth/users';
+import { config } from '../src/config';
 import { getState, setOperatingState } from '../src/machines/stateStore';
 import { ScenarioDirector, ScenarioSchedule, FAULT_SCENARIOS, DEMO_SCENARIOS } from '../src/simulation/scenarios';
 import { Simulator } from '../src/simulation/engine';
@@ -15,6 +16,8 @@ const tokens: Record<string, string> = {};
 
 before(async () => {
   process.env.SIM_RESTART_DELAY_MS = '150';
+  // These tests change the demo accounts, which a public demo keeps read-only.
+  config.publicDemoLogins = false;
   openDb(':memory:');
   seedUsers(PASSWORD);
   for (const r of ['operator', 'engineer', 'supervisor', 'admin']) tokens[r] = await login(`${r}@demo.local`);

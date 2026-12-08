@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Boxes, Bot, Database, GitCompareArrows, Wrench, Power, Users, LayoutGrid, Lock, LogIn, LogOut, UserCircle2, Info, Wifi, WifiOff, ScrollText,
@@ -153,6 +153,14 @@ function TopBar() {
   );
 }
 
+function PageLoading() {
+  return (
+    <div className="grid min-h-[40vh] place-items-center text-sm text-slate-400" role="status">
+      <div className="flex items-center gap-3"><span className="h-4 w-4 animate-spin rounded-full border-2 border-accent border-t-transparent" />Loading…</div>
+    </div>
+  );
+}
+
 function DemoBanner() {
   return (
     <div className="flex items-center gap-2 border-b border-warn/20 bg-warn/[0.06] px-4 py-1.5 text-[11px] text-amber-200/80">
@@ -179,7 +187,9 @@ export function AppShell() {
         <TopBar />
         <DemoBanner />
         <main className={`relative min-h-0 flex-1 ${fullBleed ? 'overflow-hidden' : 'overflow-y-auto p-4 lg:p-6'}`}>
-          <Outlet />
+          <Suspense fallback={<PageLoading />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

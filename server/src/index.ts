@@ -4,6 +4,7 @@ import { config } from './config';
 import { seedUsers, staffLoginEnabled } from './auth/users';
 import { scenarioDirector, simulator } from './simulation/engine';
 import { recoverInterrupted } from './controls/service';
+import { persistStates, restoreStates } from './machines/persist';
 import { getSettings, onSettingsChange } from './settings';
 import { attachRealtime } from './realtime';
 import { liveAnalysis } from './analysis/live';
@@ -16,6 +17,9 @@ import { aiStatus } from './ai';
 openDb();
 seedUsers();
 recoverInterrupted();
+const restored = restoreStates();
+persistStates();
+if (restored) console.log(`[state] restored the simulated state of ${restored} machines`);
 // The administrator's setting decides whether the automatic fault cycle runs.
 scenarioDirector.autoEnabled = getSettings().autoFaults;
 onSettingsChange((s) => { scenarioDirector.autoEnabled = s.autoFaults; });

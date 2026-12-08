@@ -1,10 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, LogIn, ShieldCheck } from 'lucide-react';
-import { endpoints, ApiError } from '../lib/api';
+import { ROLE_LABELS } from '@dt/shared';
+import { endpoints, ApiError, type AuthConfig } from '../lib/api';
 import { useAuth } from '../store/auth';
 
-const DEMO_ACCOUNTS = ['operator', 'engineer', 'supervisor', 'admin'];
+const ROLE_HINT: Record<string, string> = {
+  operator: 'Request machine controls, report problems',
+  engineer: 'AI analysis, maintenance, data import, scenarios',
+  supervisor: 'Approve or reject control requests, audit',
+  admin: 'Everything, plus users and settings',
+};
 
 export function Login() {
   const [email, setEmail] = useState('');
@@ -12,19 +18,19 @@ export function Login() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [demo, setDemo] = useState<AuthConfig['demoLogins']>(null);
   const setSession = useAuth((s) => s.setSession);
   const navigate = useNavigate();
 
   useEffect(() => {
-    endpoints.authConfig().then((c) => setEnabled(c.staffLoginEnabled)).catch(() => setEnabled(null));
+    endpoints.authConfig().then((c) => { setEnabled(c.staffLoginEnabled); setDemo(c.demoLogins); }).catch(() => setEnabled(null));
   }, []);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function signIn(mail: string, pass: string) {
     setBusy(true);
     setError(null);
     try {
-      const { token, user } = await endpoints.login(email, password);
+      const { token, user } = await endpoints.login(mail, pass);
       setSession(token, user);
       navigate('/');
     } catch (err) {
@@ -33,6 +39,7 @@ export function Login() {
       setBusy(false);
     }
   }
+  const submit = (e: FormEvent) => { e.preventDefault(); void signIn(email, password); };
 
   return (
     <div className="grid min-h-full place-items-center p-6">
@@ -69,14 +76,19 @@ export function Login() {
               <LogIn size={16} /> {busy ? 'Signing in…' : 'Sign in'}
             </button>
           </form>
-          {import.meta.env.DEV && enabled && (
+          {demo && (
             <div className="mt-6 border-t border-ink-600 pt-4">
-              <div className="panel-title mb-2">Development demo accounts · password demo1234</div>
-              <div className="grid grid-cols-2 gap-2">
-                {DEMO_ACCOUNTS.map((r) => (
-                  <button key={r} type="button" className="btn-ghost py-1.5 text-xs capitalize"
-                    onClick={() => { setEmail(`${r}@demo.local`); setPassword('demo1234'); }}>
-                    {r}
+              <div className="panel-title">Try a staff role</div>
+              <p className="mt-1 text-xs text-slate-400">
+                Shared demonstration accounts (password <span className="font-mono text-slate-200">{demo.password}</span>). Everything they can do
+                acts on the simulation only.
+              </p>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {demo.accounts.map((a) => (
+                  <button key={a.email} type="button" disabled={busy} onClick={() => { setEmail(a.email); setPassword(demo.password); void signIn(a.email, demo.password); }}
+                    className="rounded-xl border border-ink-600 bg-ink-900/50 px-3 py-2 text-left hover:border-accent/60 disabled:opacity-50">
+                    <div className="text-sm font-medium text-white">{ROLE_LABELS[a.role]}</div>
+                    <div className="text-[11px] text-slate-400">{ROLE_HINT[a.role]}</div>
                   </button>
                 ))}
               </div>

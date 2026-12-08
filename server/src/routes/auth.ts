@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { issueToken } from '../auth/middleware';
-import { checkPassword, PASSWORD_MIN, setPassword, staffLoginEnabled, tokenVersion, verifyCredentials } from '../auth/users';
+import { config } from '../config';
+import { DEMO_ACCOUNTS, DEMO_LOCKED, checkPassword, isLockedDemoAccount, PASSWORD_MIN, setPassword, staffLoginEnabled, tokenVersion, verifyCredentials } from '../auth/users';
 import { audit } from '../audit';
 
 export const authRouter = Router();
@@ -9,7 +10,14 @@ export const authRouter = Router();
 const LoginBody = z.object({ email: z.string().email(), password: z.string().min(1).max(200) });
 
 authRouter.get('/auth/config', (_req, res) => {
-  res.json({ staffLoginEnabled: staffLoginEnabled() });
+  const demo = config.publicDemoLogins && !!config.demoPassword && staffLoginEnabled();
+  res.json({
+    staffLoginEnabled: staffLoginEnabled(),
+    // Shared demonstration logins, only when the operator of the site chose to publish them.
+    demoLogins: demo
+      ? { password: config.demoPassword, accounts: DEMO_ACCOUNTS.map(({ email, role, name }) => ({ email, role, name })) }
+      : null,
+  });
 });
 
 authRouter.post('/auth/login', async (req, res) => {
@@ -49,6 +57,10 @@ const PasswordChange = z.object({ current: z.string().min(1).max(200), next: z.s
 authRouter.post('/auth/password', async (req, res) => {
   if (!req.user) {
     res.status(401).json({ error: 'Not signed in' });
+    return;
+  }
+  if (isLockedDemoAccount(req.user.id)) {
+    res.status(403).json({ error: DEMO_LOCKED });
     return;
   }
   const p = PasswordChange.safeParse(req.body);
