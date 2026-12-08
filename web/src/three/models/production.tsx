@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { Group, Mesh, MeshStandardMaterial } from 'three';
-import { C, Box, HCyl, Metal, Paint, SmallMotor, useEased, useSpin, type ModelProps } from './common';
+import { C, Bolt, Box, Conduit, HCyl, Metal, Nameplate, Paint, SmallMotor, useEased, useSpin, type ModelProps } from './common';
 
 const BELT_LEN = 9;
 const PRODUCTS = 6;
@@ -12,6 +12,7 @@ export function Conveyor({ speed }: ModelProps) {
   const products = useRef<Group>(null);
   const offset = useRef(0);
   const rollerRefs = [useSpin(speed, 6, 'z'), useSpin(speed, 6, 'z')];
+  const idlers = Array.from({ length: 9 }, (_, i) => -BELT_LEN / 2 + 0.9 + i * ((BELT_LEN - 1.8) / 8));
 
   useFrame((_, dt) => {
     offset.current = (offset.current + run.current * 1.5 * Math.min(dt, 0.1)) % BELT_LEN;
@@ -25,38 +26,84 @@ export function Conveyor({ speed }: ModelProps) {
 
   return (
     <group>
-      {[-BELT_LEN / 2 + 0.4, 0, BELT_LEN / 2 - 0.4].map((x) =>
-        [-0.45, 0.45].map((z) => (
-          <Box key={`${x}${z}`} size={[0.1, 0.85, 0.1]} position={[x, 0.42, z]}>
-            <Metal color={C.frame} />
+      {/* Legs with feet and cross-bracing */}
+      {[-BELT_LEN / 2 + 0.4, -1.5, 1.5, BELT_LEN / 2 - 0.4].map((x) => (
+        <group key={x}>
+          {[-0.45, 0.45].map((z) => (
+            <group key={z}>
+              <Box size={[0.09, 0.82, 0.09]} position={[x, 0.44, z]}>
+                <Metal color="#6b737b" rough={0.45} />
+              </Box>
+              <Box size={[0.2, 0.03, 0.2]} position={[x, 0.015, z]}>
+                <Metal color="#4a5056" />
+              </Box>
+            </group>
+          ))}
+          <Box size={[0.05, 0.05, 0.9]} position={[x, 0.3, 0]}>
+            <Metal color="#6b737b" />
           </Box>
-        )),
-      )}
+        </group>
+      ))}
+      {/* Side frames (safety yellow) and belt */}
       {[-0.5, 0.5].map((z) => (
-        <Box key={z} size={[BELT_LEN + 0.4, 0.18, 0.08]} position={[0, 0.92, z]}>
-          <Paint color={C.safety} />
+        <Box key={z} size={[BELT_LEN + 0.4, 0.2, 0.07]} position={[0, 0.9, z]}>
+          <Paint color={C.yellow} />
         </Box>
       ))}
-      <Box size={[BELT_LEN, 0.06, 0.9]} position={[0, 0.96, 0]}>
-        <meshStandardMaterial color="#111827" roughness={0.9} />
+      <Box size={[BELT_LEN, 0.05, 0.88]} position={[0, 0.975, 0]}>
+        <meshStandardMaterial color="#17191b" roughness={0.95} />
       </Box>
+      {/* Return idlers under the belt */}
+      {idlers.map((x) => (
+        <mesh key={x} position={[x, 0.82, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.06, 0.06, 0.9, 14]} />
+          <Metal color="#8d949b" />
+        </mesh>
+      ))}
+      {/* Head and tail pulleys */}
       {[-BELT_LEN / 2, BELT_LEN / 2].map((x, i) => (
         <group key={x} ref={rollerRefs[i]} position={[x, 0.9, 0]}>
           <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
-            <cylinderGeometry args={[0.12, 0.12, 0.92, 16]} />
-            <Metal color="#94a3b8" />
+            <cylinderGeometry args={[0.12, 0.12, 0.92, 20]} />
+            <Metal color="#9aa0a6" />
           </mesh>
           <Box size={[0.26, 0.03, 0.94]}>
             <meshStandardMaterial color={C.safety} />
           </Box>
         </group>
       ))}
-      <SmallMotor r={0.22} len={0.6} position={[BELT_LEN / 2 + 0.2, 0.5, 0.85]} />
-      <group ref={products} position={[0, 1.2, 0]}>
+      {/* Emergency pull-cord along the side */}
+      <mesh position={[0, 1.2, 0.62]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.012, 0.012, BELT_LEN, 6]} />
+        <meshStandardMaterial color="#e01e1e" />
+      </mesh>
+      {[-BELT_LEN / 2 + 0.4, 0, BELT_LEN / 2 - 0.4].map((x) => (
+        <Box key={x} size={[0.04, 0.3, 0.04]} position={[x, 1.05, 0.56]}>
+          <Metal color="#5d646b" />
+        </Box>
+      ))}
+      {/* Drive: motor on a bracket with a gear reducer */}
+      <Box size={[0.9, 0.06, 0.5]} position={[BELT_LEN / 2 + 0.1, 0.24, 0.85]}>
+        <Metal color="#5d646b" />
+      </Box>
+      <Box size={[0.08, 0.5, 0.08]} position={[BELT_LEN / 2 + 0.1, 0.0 + 0.25, 1.05]}>
+        <Metal color="#5d646b" />
+      </Box>
+      <SmallMotor r={0.2} len={0.55} position={[BELT_LEN / 2 - 0.05, 0.5, 0.85]} />
+      <Box size={[0.3, 0.42, 0.34]} position={[BELT_LEN / 2 + 0.36, 0.65, 0.85]}>
+        <Paint color="#3f6b8c" />
+      </Box>
+      <group ref={products} position={[0, 1.22, 0]}>
         {Array.from({ length: PRODUCTS }, (_, i) => (
-          <Box key={i} size={[0.55, 0.42, 0.55]}>
-            <meshStandardMaterial color={i % 2 ? '#b08350' : '#c49a63'} roughness={0.85} />
-          </Box>
+          <group key={i}>
+            <Box size={[0.55, 0.42, 0.55]}>
+              <meshStandardMaterial color={i % 2 ? '#a8794a' : '#bf9160'} roughness={0.9} />
+            </Box>
+            <mesh position={[0, 0.212, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[0.1, 0.56]} />
+              <meshStandardMaterial color="#d9c9a8" roughness={0.6} />
+            </mesh>
+          </group>
         ))}
       </group>
     </group>
@@ -86,7 +133,7 @@ export function CncMachine({ speed }: ModelProps) {
   return (
     <group>
       <Box size={[3.0, 0.5, 2.2]} position={[0, 0.25, 0]}>
-        <Paint color="#cfd6de" />
+        <Paint color="#3a4048" />
       </Box>
       <Box size={[3.0, 2.0, 0.1]} position={[0, 1.5, -1.05]}>
         <Paint color="#cfd6de" />
@@ -99,19 +146,45 @@ export function CncMachine({ speed }: ModelProps) {
       <Box size={[3.0, 0.15, 2.2]} position={[0, 2.55, 0]}>
         <Paint color="#b8c1cc" />
       </Box>
-      <mesh position={[0, 1.5, 1.08]}>
-        <boxGeometry args={[2.6, 1.8, 0.04]} />
-        <meshPhysicalMaterial color={C.glass} transparent opacity={0.18} roughness={0.05} />
+      {/* Sliding door: frame, window and handle */}
+      <Box size={[2.7, 0.14, 0.08]} position={[0, 2.38, 1.1]}>
+        <Paint color="#3a4048" />
+      </Box>
+      <Box size={[2.7, 0.3, 0.08]} position={[0, 0.66, 1.1]}>
+        <Paint color="#3a4048" />
+      </Box>
+      {[-1.33, 0, 1.33].map((x) => (
+        <Box key={x} size={[0.08, 1.8, 0.08]} position={[x, 1.5, 1.1]}>
+          <Paint color="#3a4048" />
+        </Box>
+      ))}
+      <mesh position={[0, 1.52, 1.1]}>
+        <boxGeometry args={[2.6, 1.6, 0.02]} />
+        <meshPhysicalMaterial color="#b9d7e6" transparent opacity={0.2} roughness={0.05} metalness={0.1} />
       </mesh>
+      <Box size={[0.05, 0.5, 0.06]} position={[0.12, 1.5, 1.18]}>
+        <Metal color="#c5ccd2" rough={0.25} />
+      </Box>
+      {/* Chip conveyor and coolant tank at the side */}
+      <Box size={[0.5, 0.35, 2.0]} position={[-1.8, 0.35, 0]} rotation={[0.18, 0, 0]}>
+        <Paint color="#5d6670" />
+      </Box>
+      <Box size={[0.6, 0.6, 0.6]} position={[-1.85, 0.3, -1.3]}>
+        <Paint color="#5d6670" />
+      </Box>
+      <Box size={[0.7, 0.45, 0.5]} position={[-1.85, 0.3, 1.45]}>
+        <Paint color="#3a4048" />
+      </Box>
+      <Nameplate position={[1.0, 0.3, 1.105]} w={0.36} h={0.16} />
       <Box size={[1.8, 0.12, 1.2]} position={[0, 0.85, 0]}>
-        <Metal color="#64748b" />
+        <Metal color="#8a9097" rough={0.3} />
       </Box>
       <Box size={[0.8, 0.3, 0.6]} position={[0, 1.06, 0]}>
-        <Metal color="#cbd5e1" rough={0.3} metal={0.8} />
+        <Metal color="#b7bdc3" rough={0.45} metal={0.9} />
       </Box>
       <group ref={head} position={[0, 0, 0]}>
         <Box size={[0.55, 0.7, 0.55]} position={[0, 2.05, -0.2]}>
-          <Paint color="#334155" />
+          <Paint color="#e9eaeb" />
         </Box>
         <group ref={spindle} position={[0, 1.55, -0.2]}>
           <mesh>
@@ -132,13 +205,13 @@ export function CncMachine({ speed }: ModelProps) {
           <Paint color="#334155" />
         </Box>
         <Box size={[0.6, 0.45, 0.06]} position={[0, 1.5, 0.22]} rotation={[-0.2, 0, 0]}>
-          <meshStandardMaterial color="#020617" emissive="#22d3ee" emissiveIntensity={0.55} />
+          <meshStandardMaterial color="#020617" emissive="#d7ff3a" emissiveIntensity={0.55} />
         </Box>
       </group>
       <Box size={[0.08, 0.6, 0.08]} position={[-1.35, 2.92, -0.9]}>
-        <Metal color="#94a3b8" />
+        <Metal color="#9aa0a6" />
       </Box>
-      {['#22c55e', '#facc15', '#ef4444'].map((c, i) => (
+      {['#22c55e', '#ff6b1a', '#ff2e63'].map((c, i) => (
         <mesh key={c} position={[-1.35, 3.3 + i * 0.12, -0.9]}>
           <cylinderGeometry args={[0.07, 0.07, 0.11, 12]} />
           <meshStandardMaterial color={c} emissive={c} emissiveIntensity={i === 0 && speed > 0 ? 1.2 : 0.05} />
@@ -167,7 +240,7 @@ export function BearingRig({ speed }: ModelProps) {
   return (
     <group>
       <Box size={[3.6, 0.5, 1.3]} position={[0, 0.25, 0]}>
-        <Metal color="#334155" rough={0.7} />
+        <Paint color="#2f353c" rough={0.6} />
       </Box>
       <Box size={[3.4, 0.08, 1.1]} position={[0, 0.54, 0]}>
         <Metal color="#64748b" />
@@ -191,11 +264,11 @@ export function BearingRig({ speed }: ModelProps) {
       {/* Test bearing housing with a highlighted bearing ring */}
       <group position={[1.15, 0.95, 0]}>
         <Box size={[0.42, 0.62, 0.62]}>
-          <Metal color="#94a3b8" />
+          <Metal color="#9aa0a6" />
         </Box>
         <mesh rotation={[0, 0, Math.PI / 2]} position={[0.22, 0, 0]}>
           <torusGeometry args={[0.16, 0.045, 12, 32]} />
-          <meshStandardMaterial color="#22d3ee" emissive="#0891b2" emissiveIntensity={0.8} />
+          <meshStandardMaterial color="#d7ff3a" emissive="#8fae16" emissiveIntensity={0.8} />
         </mesh>
         {/* Accelerometers: horizontal (side) and vertical (top) */}
         <Box size={[0.1, 0.1, 0.12]} position={[0, 0, 0.37]}>
@@ -224,12 +297,18 @@ export function BearingRig({ speed }: ModelProps) {
           <Metal color={C.frame} />
         </Box>
       </group>
+      {[-1.6, -0.8, 0, 0.8, 1.6].map((x) =>
+        [-0.5, 0.5].map((z) => <Bolt key={`${x}${z}`} position={[x, 0.6, z]} r={0.03} />),
+      )}
+      <Conduit points={[[1.15, 0.95, 0.43], [1.15, 0.62, 0.6], [-0.2, 0.62, 0.72], [-1.25, 0.85, 0.75]]} r={0.018} color="#2b6fd6" />
+      <Conduit points={[[1.15, 1.32, 0.2], [1.3, 1.25, 0.5], [1.2, 0.62, 0.66]]} r={0.018} color="#2b6fd6" />
+      <Nameplate position={[0.2, 0.3, 0.655]} w={0.4} h={0.15} />
       {/* Data acquisition box */}
       <Box size={[0.5, 0.6, 0.3]} position={[-1.4, 0.85, 0.75]}>
         <meshStandardMaterial color="#0f172a" />
       </Box>
       <Box size={[0.36, 0.2, 0.02]} position={[-1.4, 0.95, 0.91]}>
-        <meshStandardMaterial color="#020617" emissive="#22d3ee" emissiveIntensity={0.6} />
+        <meshStandardMaterial color="#020617" emissive="#d7ff3a" emissiveIntensity={0.6} />
       </Box>
     </group>
   );

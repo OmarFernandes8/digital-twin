@@ -14,9 +14,9 @@ import { errorText, mx, type CompareResult, type CompareSide } from '../lib/main
 import { datasetApi } from '../lib/datasets';
 import { formatTime } from '../lib/sensors';
 
-const COLOR_A = '#22d3ee';
+const COLOR_A = '#d7ff3a';
 const COLOR_B = '#fb923c';
-const TOOLTIP = { background: '#0a1427', border: '1px solid #1c3053', borderRadius: 10, fontSize: 12 };
+const TOOLTIP = { background: '#16191c', border: '1px solid #2a2e33', borderRadius: 10, fontSize: 12 };
 const pct = (v: number) => `${(v * 100).toFixed(2)}%`;
 const num = (v: number | null, d = 2) => (v === null ? '—' : Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(d));
 
@@ -74,9 +74,9 @@ function LiveChart({ a, b, sensorKey, label, unit }: { a: string; b: string; sen
       <div className="mt-2 h-56">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
-            <CartesianGrid stroke="#13233f" vertical={false} />
-            <XAxis dataKey="t" type="number" scale="time" domain={['dataMin', 'dataMax']} tickFormatter={(v: number) => formatTime(new Date(v).toISOString())} stroke="#475569" tick={{ fontSize: 10 }} minTickGap={40} />
-            <YAxis stroke="#475569" tick={{ fontSize: 10 }} width={48} domain={['auto', 'auto']} tickFormatter={(v: number) => num(v)} />
+            <CartesianGrid stroke="#23272c" vertical={false} />
+            <XAxis dataKey="t" type="number" scale="time" domain={['dataMin', 'dataMax']} tickFormatter={(v: number) => formatTime(new Date(v).toISOString())} stroke="#5f666d" tick={{ fontSize: 10 }} minTickGap={40} />
+            <YAxis stroke="#5f666d" tick={{ fontSize: 10 }} width={48} domain={['auto', 'auto']} tickFormatter={(v: number) => num(v)} />
             <Tooltip contentStyle={TOOLTIP} labelFormatter={(v) => formatTime(new Date(Number(v)).toISOString())} formatter={(v) => num(v as number, 3)} />
             <Legend wrapperStyle={{ fontSize: 11 }} />
             <Line name={a} dataKey="a" stroke={COLOR_A} dot={false} strokeWidth={1.6} isAnimationActive={false} connectNulls />
@@ -120,9 +120,9 @@ function RecordedChart({ a, b, sensorKey, label }: { a: CompareSide; b: CompareS
       <div className="mt-2 h-56">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
-            <CartesianGrid stroke="#13233f" vertical={false} />
-            <XAxis dataKey="x" type="number" domain={[0, 100]} tickFormatter={(v: number) => `${Math.round(v)}%`} stroke="#475569" tick={{ fontSize: 10 }} />
-            <YAxis stroke="#475569" tick={{ fontSize: 10 }} width={48} domain={['auto', 'auto']} tickFormatter={(v: number) => num(v)} />
+            <CartesianGrid stroke="#23272c" vertical={false} />
+            <XAxis dataKey="x" type="number" domain={[0, 100]} tickFormatter={(v: number) => `${Math.round(v)}%`} stroke="#5f666d" tick={{ fontSize: 10 }} />
+            <YAxis stroke="#5f666d" tick={{ fontSize: 10 }} width={48} domain={['auto', 'auto']} tickFormatter={(v: number) => num(v)} />
             <Tooltip contentStyle={TOOLTIP} labelFormatter={(v) => `${Math.round(Number(v))}% of the record`} formatter={(v) => num(v as number, 3)} />
             <Legend wrapperStyle={{ fontSize: 11 }} />
             <Line name={a.id} dataKey="a" stroke={COLOR_A} dot={false} strokeWidth={1.6} isAnimationActive={false} connectNulls />

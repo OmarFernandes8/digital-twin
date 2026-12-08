@@ -109,13 +109,14 @@ export function createRequest(user: PublicUser, input: { machineId: string; acti
   return getRequest(id)!;
 }
 
-function decide(user: PublicUser, id: string, decision: 'approved' | 'rejected', comment: string | null): Row {
+function decide(user: PublicUser, id: string, decision: 'approved' | 'rejected', comment: string | null, direct = false): Row {
   return transaction(() => {
     const r = get(id);
     if (!r) throw new ControlError('Request not found', 404);
     if (r.status !== 'pending') throw new ControlError(`This request is already ${r.status}`, 409);
     // Four-eyes rule: nobody approves or rejects their own request.
-    if (r.requested_by === user.id) throw new ControlError('You cannot decide on your own request; another approver must review it', 403);
+    // A direct action by an approver is the one recorded exception (see directAction).
+    if (r.requested_by === user.id && !direct) throw new ControlError('You cannot decide on your own request; another approver must review it', 403);
     const t = now();
     getDb().prepare('UPDATE control_requests SET status = ?, decided_by = ?, decided_by_name = ?, decided_at = ?, decision_comment = ? WHERE id = ?')
       .run(decision, user.id, user.name, t, comment, id);
@@ -129,12 +130,27 @@ function finish(id: string, status: 'completed' | 'failed', result: string): voi
   getDb().prepare('UPDATE control_requests SET status = ?, completed_at = ?, result = ? WHERE id = ?').run(status, now(), result, id);
 }
 
+/**
+ * A supervisor or administrator applies an action at once, from the site view. It is still
+ * stored as a control request (decided by the same person, marked direct) and audited, and it
+ * still changes only the simulated Digital Twin. Operators keep the four-eyes workflow.
+ */
+export function directAction(user: PublicUser, input: { machineId: string; action: ControlAction; reason: string }): ControlRequest {
+  const r = createRequest(user, input);
+  return approveRequest(user, r.id, 'Direct action by an approver (no second approval)', true);
+}
+
 /** Approves a pending request and applies it to the simulation. */
-export function approveRequest(user: PublicUser, id: string, comment: string | null): ControlRequest {
-  const r = decide(user, id, 'approved', comment);
+export function approveRequest(user: PublicUser, id: string, comment: string | null, direct = false): ControlRequest {
+  const r = decide(user, id, 'approved', comment, direct);
   const label = CONTROL_ACTIONS[r.action].label;
-  audit(user, 'control.approve', { type: 'control', id }, `Approved ${label} for ${r.machine_id} (requested by ${r.requested_by_name})`,
-    { machineId: r.machine_id, action: r.action, comment });
+  if (direct) {
+    audit(user, 'control.direct', { type: 'control', id }, `${label} for ${r.machine_id} applied directly by ${user.name} (approver, no second approval)`,
+      { machineId: r.machine_id, action: r.action, reason: r.reason });
+  } else {
+    audit(user, 'control.approve', { type: 'control', id }, `Approved ${label} for ${r.machine_id} (requested by ${r.requested_by_name})`,
+      { machineId: r.machine_id, action: r.action, comment });
+  }
 
   // The machine may have changed state since the request was made.
   const blocker = actionBlocker(r.machine_id, r.action);
@@ -146,7 +162,7 @@ export function approveRequest(user: PublicUser, id: string, comment: string | n
   }
 
   const before = getState(r.machine_id)!.state;
-  const note = `Simulated: ${label.toLowerCase()} approved by ${user.name} (${id})`;
+  const note = direct ? `Simulated: ${label.toLowerCase()} by ${user.name} (${id})` : `Simulated: ${label.toLowerCase()} approved by ${user.name} (${id})`;
   if (r.action === 'restart') {
     setOperatingState(r.machine_id, 'stopped', `Simulated: restarting (${id})`);
     changed();

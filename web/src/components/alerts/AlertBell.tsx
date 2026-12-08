@@ -49,7 +49,7 @@ export function AlertBell() {
         )}
       </button>
       {show && (
-        <div className="panel absolute right-0 top-11 z-40 w-96 max-w-[calc(100vw-2rem)] p-3" style={{ background: "#0a1427" }} role="dialog" aria-label="Alerts">
+        <div className="panel absolute right-0 top-11 z-40 w-96 max-w-[calc(100vw-2rem)] p-3" style={{ background: "#16191c" }} role="dialog" aria-label="Alerts">
           <div className="flex items-center justify-between">
             <div className="panel-title">Alerts</div>
             <div className="text-xs text-slate-400">{open} unresolved · <span className={critical ? 'text-red-300' : ''}>{critical} critical</span></div>

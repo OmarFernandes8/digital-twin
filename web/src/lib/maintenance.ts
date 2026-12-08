@@ -106,9 +106,9 @@ export async function downloadReportPdf(id: string, machineId: string) {
 }
 
 export const PRIORITY_STYLE: Record<PriorityLevel, { label: string; className: string; hex: string }> = {
-  urgent: { label: 'Urgent', className: 'border-crit/60 bg-crit/10 text-red-300', hex: '#ef4444' },
+  urgent: { label: 'Urgent', className: 'border-crit/60 bg-crit/10 text-red-300', hex: '#ff2e63' },
   high: { label: 'High', className: 'border-orange-400/60 bg-orange-400/10 text-orange-300', hex: '#fb923c' },
-  medium: { label: 'Medium', className: 'border-warn/50 bg-warn/10 text-yellow-200', hex: '#facc15' },
+  medium: { label: 'Medium', className: 'border-warn/50 bg-warn/10 text-yellow-200', hex: '#ff6b1a' },
   low: { label: 'Low', className: 'border-ink-500 bg-ink-800/80 text-slate-300', hex: '#64748b' },
 };
 

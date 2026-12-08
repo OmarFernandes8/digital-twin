@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { can, getMachine, type ControlStatus } from '@dt/shared';
 import { requirePermission } from '../auth/middleware';
 import {
-  approveRequest, cancelRequest, ControlError, createRequest, getRequest, listRequests, pendingCount, rejectRequest,
+  approveRequest, cancelRequest, ControlError, createRequest, directAction, getRequest, listRequests, pendingCount, rejectRequest,
 } from '../controls/service';
 
 export const controlsRouter = Router();
@@ -52,6 +52,19 @@ controlsRouter.post('/controls', requirePermission('control:request'), (req, res
   if (!getMachine(p.data.machineId)) return res.status(404).json({ error: 'Unknown machine' });
   try {
     res.status(201).json(createRequest(req.user!, p.data));
+  } catch (e) {
+    fail(res, e);
+  }
+});
+
+/** Supervisors and administrators: apply a simulated action at once (no second approval). */
+const Direct = NewRequest.extend({ reason: z.string().trim().max(1000).optional() });
+controlsRouter.post('/controls/direct', requirePermission('control:approve'), (req, res) => {
+  const p = Direct.safeParse(req.body);
+  if (!p.success) return bad(res, p.error);
+  if (!getMachine(p.data.machineId)) return res.status(404).json({ error: 'Unknown machine' });
+  try {
+    res.status(201).json(directAction(req.user!, { ...p.data, reason: p.data.reason || 'Direct action from the site view' }));
   } catch (e) {
     fail(res, e);
   }

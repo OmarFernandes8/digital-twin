@@ -78,7 +78,7 @@ export function MachineObject({ machine, state, interactive = true }: Props) {
   };
 
   const Model = entry.Component;
-  const ringColor = heatmap ? healthMeta.hex : selected ? '#22d3ee' : alarm ? LEVEL_META[threshold].hex : status.hex;
+  const ringColor = heatmap ? healthMeta.hex : selected ? '#d7ff3a' : alarm ? LEVEL_META[threshold].hex : status.hex;
 
   return (
     <group position={[machine.position[0], 0, machine.position[1]]}>

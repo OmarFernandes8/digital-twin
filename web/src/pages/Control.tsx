@@ -77,7 +77,7 @@ function RequestHistory() {
         <div className="flex flex-wrap gap-1" role="group" aria-label="Filter by status">
           {FILTERS.map((f) => (
             <button key={f.value} onClick={() => setStatus(f.value)}
-              className={`rounded-lg px-2.5 py-1 text-xs ${status === f.value ? 'bg-accent/15 text-white ring-1 ring-accent/40' : 'text-slate-400 hover:text-white'}`}>{f.label}</button>
+              className={`rounded-lg px-2.5 py-1 text-xs ${status === f.value ? 'bg-accent text-ink-950 font-semibold' : 'text-slate-400 hover:text-white'}`}>{f.label}</button>
           ))}
         </div>
       </div>

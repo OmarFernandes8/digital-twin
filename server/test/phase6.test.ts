@@ -78,3 +78,29 @@ test('on a public demo the shared demo accounts cannot be changed or locked out'
     config.publicDemoLogins = prev;
   }
 });
+
+test('supervisors and admins apply start/pause directly; operators and visitors cannot', async () => {
+  const app = createApp();
+  const tok = async (email: string) => (await request(app).post('/api/auth/login').send({ email, password: 'test-pass' }).expect(200)).body.token as string;
+  const sup = await tok('supervisor@demo.local');
+  const op = await tok('operator@demo.local');
+  const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+
+  await request(app).post('/api/controls/direct').send({ machineId: 'CV-001', action: 'pause' }).expect(401);
+  await request(app).post('/api/controls/direct').set(auth(op)).send({ machineId: 'CV-001', action: 'pause' }).expect(403);
+
+  const paused = await request(app).post('/api/controls/direct').set(auth(sup)).send({ machineId: 'CV-001', action: 'pause' }).expect(201);
+  assert.equal(paused.body.status, 'completed');
+  assert.equal(paused.body.decidedById, paused.body.requestedById);
+  assert.ok(paused.body.decidedById);
+  assert.equal(getState('CV-001')!.state, 'paused');
+  assert.equal(getState('CV-001')!.rpm, 0);
+
+  // Pausing again is not allowed from the paused state.
+  await request(app).post('/api/controls/direct').set(auth(sup)).send({ machineId: 'CV-001', action: 'pause' }).expect(409);
+  await request(app).post('/api/controls/direct').set(auth(sup)).send({ machineId: 'CV-001', action: 'start' }).expect(201);
+  assert.equal(getState('CV-001')!.state, 'running');
+
+  const audit = await request(app).get('/api/audit?action=control.direct').set(auth(sup)).expect(200);
+  assert.ok(audit.body.length >= 2);
+});

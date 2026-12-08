@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Eye, EyeOff, Filter, Flame, Home, List, Search, X } from 'lucide-react';
-import { summarizeThresholds, evaluateSensor } from '@dt/shared';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Filter, Flame, Home, List, Pause, Play, Car, Search, Square, X } from 'lucide-react';
+import { actionAllowedFrom, can, CONTROL_ACTIONS, summarizeThresholds, evaluateSensor, type ControlAction, type MachineConfig, type OperatingState } from '@dt/shared';
+import { useAuth, useRole } from '../store/auth';
+import { cx } from '../lib/controls';
 import { useSite } from '../store/site';
 import { useLive } from '../store/live';
 import { LEVEL_META, formatValue } from '../lib/sensors';
@@ -112,6 +114,74 @@ function MachineList() {
   );
 }
 
+const QUICK: Array<{ action: ControlAction; icon: typeof Play }> = [
+  { action: 'start', icon: Play },
+  { action: 'pause', icon: Pause },
+  { action: 'stop', icon: Square },
+];
+
+/**
+ * Start / Pause / Stop from the site view. Supervisors and administrators apply them at once;
+ * operators are sent to the request workflow (it needs a second approval); visitors see a note.
+ * Every action changes only the simulated machine.
+ */
+function QuickControls({ machine, state }: { machine: MachineConfig; state: OperatingState | undefined }) {
+  const role = useRole();
+  const user = useAuth((s) => s.user);
+  const refresh = useSite((s) => s.refreshStates);
+  const [busy, setBusy] = useState<ControlAction | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => setMsg(null), [machine.id]);
+
+  if (!user) {
+    return <p className="mt-3 border-t border-ink-600 pt-3 text-[11px] text-slate-500">Staff can start and pause machines here after signing in.</p>;
+  }
+  if (!can(role, 'control:approve')) {
+    if (!can(role, 'control:request')) return null;
+    return (
+      <div className="mt-3 border-t border-ink-600 pt-3 text-[11px] text-slate-400">
+        Your role sends control requests for approval.{' '}
+        <Link to={`/machines/${machine.id}?tab=controls`} className="text-accent hover:underline">Request a start or pause</Link>
+      </div>
+    );
+  }
+  const run = async (action: ControlAction) => {
+    setBusy(action);
+    setMsg(null);
+    try {
+      await cx.direct(machine.id, action);
+      await refresh();
+      setMsg({ ok: true, text: `${CONTROL_ACTIONS[action].label} applied to the simulated machine.` });
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : 'The action failed' });
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="mt-3 border-t border-ink-600 pt-3">
+      <div className="mb-2 flex items-center justify-between">
+        <span className="panel-title">Simulated control</span>
+        <span className="text-[10px] text-slate-500">no physical equipment</span>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        {QUICK.map(({ action, icon: Icon }) => {
+          const allowed = actionAllowedFrom(action, state);
+          return (
+            <button key={action} className="btn-ghost px-2 py-1.5" disabled={!allowed || busy !== null} onClick={() => run(action)}
+              title={allowed ? `${CONTROL_ACTIONS[action].label} ${machine.id} in the simulation` : `Not available while ${state ?? 'unknown'}`}>
+              {busy === action ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Icon size={14} />}
+              {CONTROL_ACTIONS[action].label}
+            </button>
+          );
+        })}
+      </div>
+      {msg && <p className={`mt-2 text-[11px] ${msg.ok ? 'text-ok' : 'text-crit'}`} role="status">{msg.text}</p>}
+      <p className="mt-1.5 text-[10px] leading-snug text-slate-500">Applied at once and recorded in the audit log. This is not an emergency stop.</p>
+    </div>
+  );
+}
+
 function SelectedPanel() {
   const { machines, states, areas, selectedId, showOverview } = useSite();
   const reading = useLive((s) => (selectedId ? s.latest[selectedId] : undefined));
@@ -156,6 +226,7 @@ function SelectedPanel() {
         })}
       </div>
       <div className="mt-2 text-[11px] text-slate-500">{m.sensors.length} sensors · open the dashboard for all readings and charts</div>
+      <QuickControls machine={m} state={st?.state} />
       <div className="mt-4 flex gap-2">
         <Link to={`/machines/${m.id}`} className="btn-primary flex-1">
           Open dashboard <ArrowRight size={15} />
@@ -211,10 +282,10 @@ export function SiteOverview() {
       <div className="pointer-events-none absolute inset-0 z-10 flex flex-col gap-3 p-4">
         <div className="flex flex-wrap gap-3">
           <Kpi label="Machines" value={machines.length} hint={`${areas.length} site areas`} />
-          <Kpi label="Running" value={running} color="#22d3ee" hint="simulated state" />
-          <Kpi label="Stopped / offline" value={stopped} color="#94a3b8" />
-          <Kpi label="Threshold alerts" value={alarms} color={alarms ? '#facc15' : '#22c55e'} hint={alarms ? 'machines outside limits' : 'all within limits'} />
-          <Kpi label="Average health" value={avgHealth ?? '—'} color={avgHealth === null ? '#94a3b8' : HEALTH_META[avgHealth >= 80 ? 'normal' : avgHealth >= 60 ? 'warning' : 'critical'].hex}
+          <Kpi label="Running" value={running} color="#d7ff3a" hint="simulated state" />
+          <Kpi label="Stopped / offline" value={stopped} color="#9aa0a6" />
+          <Kpi label="Threshold alerts" value={alarms} color={alarms ? '#ff6b1a' : '#22c55e'} hint={alarms ? 'machines outside limits' : 'all within limits'} />
+          <Kpi label="Average health" value={avgHealth ?? '—'} color={avgHealth === null ? '#9aa0a6' : HEALTH_META[avgHealth >= 80 ? 'normal' : avgHealth >= 60 ? 'warning' : 'critical'].hex}
             hint={lowHealth ? `${lowHealth} below 80` : `${scored.length} machines scored`} />
           <div className="panel hidden px-4 py-3 md:block">
             <div className="panel-title">Data source</div>
@@ -244,6 +315,9 @@ export function SiteOverview() {
               <span className="font-mono text-accent">{a.code}</span> {a.name}
             </button>
           ))}
+          <button className="btn-ghost py-1.5 text-xs" onClick={() => focusArea('entrance')} title="Gate, car park, office and warehouse">
+            <Car size={14} /> Entrance &amp; parking
+          </button>
           <button className={`btn-ghost py-1.5 text-xs ${listOpen ? 'border-accent/60' : ''}`} onClick={() => setListOpen((v) => !v)} aria-pressed={listOpen}>
             <List size={14} /> Machine list
           </button>

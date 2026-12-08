@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Boxes, FlaskConical, History } from 'lucide-react';
 import type { DatasetSummary, LiveHealth, MachineConfig, MachineReading, SensorDefinition } from '@dt/shared';
 import { useSite } from '../store/site';
@@ -199,7 +199,8 @@ export function MachineDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { machines, states, areas, select } = useSite();
-  const [tab, setTab] = useState<Tab>('Overview');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(params.get('tab') === 'controls' ? 'Machine Controls' : 'Overview');
   const [windowSec, setWindowSec] = useState(300);
   const reading = useLive((s) => (id ? s.latest[id] : undefined));
   const liveHealth = useLive((s) => (id ? s.health[id] : undefined));
@@ -244,10 +245,10 @@ export function MachineDetails() {
         </div>
       </div>
 
-      <div className="flex gap-1 overflow-x-auto rounded-xl border border-ink-600 bg-ink-900/60 p-1" role="tablist">
+      <div className="flex gap-6 overflow-x-auto border-b border-ink-600" role="tablist">
         {TABS.map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-            className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm transition ${tab === t ? 'bg-accent/15 text-white ring-1 ring-accent/40' : 'text-slate-400 hover:text-white'}`}>
+            className={`whitespace-nowrap py-2.5 font-display text-[15px] font-semibold uppercase tracking-[0.08em] transition ${tab === t ? 'text-white shadow-[inset_0_-3px_0_var(--color-accent)]' : 'text-slate-400 hover:text-white'}`}>
             {t}
           </button>
         ))}
@@ -313,7 +314,7 @@ export function MachineDetails() {
             <div className="flex gap-1 rounded-xl border border-ink-600 bg-ink-900/60 p-1" role="group" aria-label="Chart time window">
               {WINDOWS.map((w) => (
                 <button key={w.seconds} onClick={() => setWindowSec(w.seconds)} aria-pressed={windowSec === w.seconds}
-                  className={`rounded-lg px-3 py-1 text-xs ${windowSec === w.seconds ? 'bg-accent/15 text-white ring-1 ring-accent/40' : 'text-slate-400 hover:text-white'}`}>
+                  className={`rounded-lg px-3 py-1 text-xs ${windowSec === w.seconds ? 'bg-accent text-ink-950 font-semibold' : 'text-slate-400 hover:text-white'}`}>
                   {w.label}
                 </button>
               ))}

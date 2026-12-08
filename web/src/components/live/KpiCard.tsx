@@ -44,7 +44,7 @@ export const KpiCard = memo(function KpiCard({ sensor, reading, history = [], co
         <span className="font-mono text-2xl font-semibold tabular-nums text-white">{formatValue(sensor, value)}</span>
         {sensor.unit && <span className="text-xs text-slate-400">{sensor.unit}</span>}
       </div>
-      {!compact && <Sparkline values={series} color={level === 'normal' ? '#22d3ee' : meta.hex} />}
+      {!compact && <Sparkline values={series} color={level === 'normal' ? '#d7ff3a' : meta.hex} />}
       <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-slate-500">
         <span>Normal {formatValue(sensor, sensor.normalMin)}–{formatValue(sensor, sensor.normalMax)}</span>
         {source !== machineMode && (

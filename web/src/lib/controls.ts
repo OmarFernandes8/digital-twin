@@ -16,6 +16,7 @@ export const cx = {
   requests: (q: { status?: ControlStatus | 'open'; machineId?: string; limit?: number } = {}) => api<ControlRequest[]>(`/controls${qs(q)}`),
   summary: () => api<{ pending: number; mine: number }>('/controls/summary'),
   request: (machineId: string, action: ControlAction, reason: string) => post<ControlRequest>('/controls', { machineId, action, reason }),
+  direct: (machineId: string, action: ControlAction, reason?: string) => post<ControlRequest>('/controls/direct', { machineId, action, reason }),
   approve: (id: string, comment?: string) => post<ControlRequest>(`/controls/${id}/approve`, { comment }),
   reject: (id: string, comment: string) => post<ControlRequest>(`/controls/${id}/reject`, { comment }),
   cancel: (id: string) => post<ControlRequest>(`/controls/${id}/cancel`),

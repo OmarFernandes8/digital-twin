@@ -5,6 +5,7 @@ import { useSite } from '../store/site';
 import { MODEL_REGISTRY } from './registry';
 import { MachineObject } from './MachineObject';
 import { SiteEnvironment } from './SiteEnvironment';
+import { StudioLight } from './StudioLight';
 
 const OVERVIEW = { pos: [62, 58, 78] as const, target: [-6, 0, -8] as const };
 
@@ -42,8 +43,12 @@ function CameraRig() {
     void controls.current?.setLookAt(...OVERVIEW.pos, ...OVERVIEW.target, true);
   }, [overviewRequest]);
 
-  // Fly to a site area.
+  // Fly to a site area, or to the entrance (gate, car park, office, warehouse).
   useEffect(() => {
+    if (areaRequest?.id === 'entrance') {
+      void controls.current?.setLookAt(-6, 30, 78, -14, 0, 34, true);
+      return;
+    }
     const a = areas.find((x) => x.id === areaRequest?.id);
     if (!a || !controls.current) return;
     const [cx, cz] = a.center;
@@ -77,10 +82,10 @@ export function SiteScene() {
       gl={{ antialias: true, powerPreference: 'high-performance' }}
       onCreated={({ camera }) => camera.lookAt(...OVERVIEW.target)}
     >
-      <color attach="background" args={['#050b16']} />
-      <fog attach="fog" args={['#050b16', 140, 340]} />
-      <hemisphereLight args={['#bfe6ff', '#0b1626', 0.75]} />
-      <ambientLight intensity={0.25} />
+      <color attach="background" args={['#0e1012']} />
+      <fog attach="fog" args={['#0e1012', 140, 340]} />
+      <hemisphereLight args={['#eef0f2', '#16191c', 0.45]} />
+      <StudioLight intensity={0.75} />
       <directionalLight
         position={[60, 90, 40]}
         intensity={1.9}
@@ -93,7 +98,7 @@ export function SiteScene() {
         shadow-camera-far={260}
         shadow-bias={-0.0004}
       />
-      <directionalLight position={[-50, 30, -40]} intensity={0.4} color="#67e8f9" />
+      <directionalLight position={[-50, 30, -40]} intensity={0.4} color="#e9ffb0" />
 
       <Suspense fallback={null}>
         <SiteEnvironment areas={areas} />

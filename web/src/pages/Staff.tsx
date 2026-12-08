@@ -212,7 +212,7 @@ function SettingsPanel() {
             <div className="mt-1 flex gap-2">
               {(['auto', 'rules'] as const).map((m) => (
                 <button key={m} onClick={() => update({ aiMode: m })}
-                  className={`rounded-lg px-3 py-1.5 text-xs ${s.aiMode === m ? 'bg-accent/15 text-white ring-1 ring-accent/40' : 'border border-ink-600 text-slate-400 hover:text-white'}`}>
+                  className={`rounded-lg px-3 py-1.5 text-xs ${s.aiMode === m ? 'bg-accent text-ink-950 font-semibold' : 'border border-ink-600 text-slate-400 hover:text-white'}`}>
                   {m === 'auto' ? 'Language model when configured' : 'Rule-based only'}
                 </button>
               ))}

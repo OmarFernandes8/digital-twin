@@ -1,10 +1,10 @@
 import type { DataMode, OperatingState } from '@dt/shared';
 
 export const STATE_META: Record<OperatingState, { label: string; color: string; hex: string }> = {
-  running: { label: 'Running', color: 'text-accent', hex: '#22d3ee' },
-  paused: { label: 'Paused', color: 'text-warn', hex: '#facc15' },
+  running: { label: 'Running', color: 'text-accent', hex: '#d7ff3a' },
+  paused: { label: 'Paused', color: 'text-warn', hex: '#ff6b1a' },
   stopped: { label: 'Stopped', color: 'text-off', hex: '#64748b' },
-  offline: { label: 'Offline', color: 'text-off', hex: '#475569' },
+  offline: { label: 'Offline', color: 'text-off', hex: '#5f666d' },
 };
 
 export const MODE_META: Record<DataMode, { label: string; short: string; className: string; description: string }> = {

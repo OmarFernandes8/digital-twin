@@ -2,8 +2,8 @@ import type { HealthStatus, MachineConfig, OperatingState } from '@dt/shared';
 
 export const HEALTH_META: Record<HealthStatus, { label: string; hex: string; className: string }> = {
   normal: { label: 'Healthy', hex: '#22c55e', className: 'border-ok/40 bg-ok/10 text-ok' },
-  warning: { label: 'Degraded', hex: '#facc15', className: 'border-warn/50 bg-warn/10 text-warn' },
-  critical: { label: 'Poor', hex: '#ef4444', className: 'border-crit/50 bg-crit/10 text-red-300' },
+  warning: { label: 'Degraded', hex: '#ff6b1a', className: 'border-warn/50 bg-warn/10 text-warn' },
+  critical: { label: 'Poor', hex: '#ff2e63', className: 'border-crit/50 bg-crit/10 text-red-300' },
   unavailable: { label: 'Not scored', hex: '#64748b', className: 'border-ink-500 bg-ink-800 text-slate-400' },
 };
 

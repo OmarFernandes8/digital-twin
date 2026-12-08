@@ -34,7 +34,7 @@ export function HealthGauge({ score, status, size = 112 }: { score: number | nul
   const frac = score === null ? 0 : score / 100;
   return (
     <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label={`Health score ${score ?? 'unavailable'} of 100, ${meta.label}`}>
-      <circle cx="50" cy="50" r={r} fill="none" stroke="#13233f" strokeWidth="8" />
+      <circle cx="50" cy="50" r={r} fill="none" stroke="#23272c" strokeWidth="8" />
       <circle cx="50" cy="50" r={r} fill="none" stroke={meta.hex} strokeWidth="8" strokeLinecap="round"
         strokeDasharray={`${c * frac} ${c}`} transform="rotate(-90 50 50)" style={{ transition: 'stroke-dasharray 0.4s, stroke 0.4s' }} />
       <text x="50" y="49" textAnchor="middle" fontSize="26" fontWeight="600" fill="#fff" fontFamily="ui-monospace, monospace">{score ?? '—'}</text>
@@ -50,7 +50,7 @@ export function FindingList({ findings, machine, empty = 'No anomaly flags on th
       {findings.map((f, i) => {
         const sensor = machine.sensors.find((s) => s.key === f.sensorKey);
         return (
-          <li key={i} className="rounded-lg border bg-ink-900/60 p-2.5 text-xs" style={{ borderColor: f.severity === 'critical' ? '#ef444480' : '#facc1580' }}>
+          <li key={i} className="rounded-lg border bg-ink-900/60 p-2.5 text-xs" style={{ borderColor: f.severity === 'critical' ? '#ff2e6380' : '#ff6b1a80' }}>
             <div className="flex flex-wrap items-center gap-2">
               <span className={`chip ${f.severity === 'critical' ? 'border-crit/50 bg-crit/10 text-red-300' : 'border-warn/50 bg-warn/10 text-warn'}`}>{f.severity}</span>
               <span className="font-medium text-white">{sensor?.label ?? f.sensorKey}</span>

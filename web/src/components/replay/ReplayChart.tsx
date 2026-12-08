@@ -68,7 +68,7 @@ interface Props {
  * fraction of the time range, so moving it does not redraw thousands of points.
  */
 export const ReplayChart = memo(function ReplayChart(props: Props) {
-  const { summary, points, decimals, unit, bands = [], lines = [], fixedDomain, color = '#60a5fa', height = 170, onSeek } = props;
+  const { summary, points, decimals, unit, bands = [], lines = [], fixedDomain, color = '#3af0ff', height = 170, onSeek } = props;
   const data = useMemo(() => downsample(points), [points]);
   const domain = useMemo<[number, number]>(() => {
     if (fixedDomain) return fixedDomain;
@@ -95,17 +95,17 @@ export const ReplayChart = memo(function ReplayChart(props: Props) {
           }}
           style={{ cursor: 'crosshair' }}
         >
-          <CartesianGrid stroke="#13233f" vertical={false} />
-          <XAxis dataKey="t" type="number" domain={xDomain} allowDataOverflow stroke="#475569" tick={{ fontSize: 10 }} minTickGap={50}
+          <CartesianGrid stroke="#23272c" vertical={false} />
+          <XAxis dataKey="t" type="number" domain={xDomain} allowDataOverflow stroke="#5f666d" tick={{ fontSize: 10 }} minTickGap={50}
             height={X_HEIGHT} tickFormatter={(v: number) => axisTime(summary, v, xDomain[1] - xDomain[0])} />
-          <YAxis domain={domain} stroke="#475569" tick={{ fontSize: 10 }} width={Y_WIDTH} tickFormatter={fmt} allowDataOverflow />
+          <YAxis domain={domain} stroke="#5f666d" tick={{ fontSize: 10 }} width={Y_WIDTH} tickFormatter={fmt} allowDataOverflow />
           {bands.map((b) => <ReferenceArea key={`${b.y1}-${b.y2}`} y1={b.y1} y2={b.y2} fill={b.fill} fillOpacity={b.opacity} strokeOpacity={0} ifOverflow="hidden" />)}
           {lines.map((l) => (
             <ReferenceLine key={l.label} y={l.y} stroke={l.stroke} strokeDasharray="4 4" ifOverflow="hidden"
               label={{ value: l.label, fill: l.stroke, fontSize: 10, position: 'insideTopRight' }} />
           ))}
           <Tooltip
-            contentStyle={{ background: '#0a1427', border: '1px solid #1c3053', borderRadius: 10, fontSize: 12 }}
+            contentStyle={{ background: '#16191c', border: '1px solid #2a2e33', borderRadius: 10, fontSize: 12 }}
             labelFormatter={(v) => axisTime(summary, Number(v), xDomain[1] - xDomain[0])}
             formatter={(v, name) => (name === 'flag' ? [v === null || v === undefined ? '' : 'flagged', 'Anomaly'] : [v === null || v === undefined ? '—' : `${fmt(Number(v))} ${unit}`, props.title])}
           />

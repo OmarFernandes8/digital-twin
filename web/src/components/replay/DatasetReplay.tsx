@@ -21,8 +21,8 @@ import { ReplayReportButton } from './ReplayReportButton';
 const SPEEDS = [1, 5, 20, 60, 200];
 const HEALTH_BANDS = [
   { y1: 80, y2: 100, fill: '#22c55e', opacity: 0.06 },
-  { y1: 60, y2: 80, fill: '#facc15', opacity: 0.06 },
-  { y1: 0, y2: 60, fill: '#ef4444', opacity: 0.06 },
+  { y1: 60, y2: 80, fill: '#ff6b1a', opacity: 0.06 },
+  { y1: 0, y2: 60, fill: '#ff2e63', opacity: 0.06 },
 ];
 
 function lowerBound(rows: DatasetPayload['rows'], t: number): number {
@@ -143,7 +143,7 @@ export function DatasetReplay({ datasetId, machine }: { datasetId: string; machi
     const out: Record<string, Array<{ y: number; stroke: string; label: string }>> = {};
     for (const s of sensors) {
       const b = data?.stats.context?.baselines[s.key];
-      out[s.key] = b ? [{ y: b.mean, stroke: '#94a3b8', label: 'baseline' }] : [];
+      out[s.key] = b ? [{ y: b.mean, stroke: '#9aa0a6', label: 'baseline' }] : [];
     }
     return out;
   }, [data, sensors]);
@@ -232,11 +232,11 @@ export function DatasetReplay({ datasetId, machine }: { datasetId: string; machi
               const base = ctx?.baselines[s.key];
               const level = evaluateSensor(s, v, 'running');
               const flagged = findings.filter((f) => f.sensorKey === s.key);
-              const hex = flagged.some((f) => f.severity === 'critical') ? '#ef4444' : flagged.length ? '#f97316' : level === 'warning' || level === 'critical' ? LEVEL_META[level].hex : undefined;
+              const hex = flagged.some((f) => f.severity === 'critical') ? '#ff2e63' : flagged.length ? '#f97316' : level === 'warning' || level === 'critical' ? LEVEL_META[level].hex : undefined;
               const z = base && typeof v === 'number' && base.sd > 0 ? (v - base.mean) / base.sd : null;
               return (
                 <div key={s.key} className="panel relative overflow-hidden p-3" style={{ borderColor: hex }}>
-                  <div className="absolute inset-x-0 top-0 h-0.5" style={{ background: hex ?? '#60a5fa', opacity: hex ? 1 : 0.4 }} />
+                  <div className="absolute inset-x-0 top-0 h-0.5" style={{ background: hex ?? '#3af0ff', opacity: hex ? 1 : 0.4 }} />
                   <div className="text-xs text-slate-400">{s.label}</div>
                   <div className="mt-0.5 flex items-baseline gap-1">
                     <span className="font-mono text-2xl font-semibold tabular-nums text-white">{formatValue(s, v)}</span>

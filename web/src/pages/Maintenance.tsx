@@ -501,10 +501,10 @@ export function Maintenance() {
           <h1 className="flex items-center gap-2 text-xl font-semibold text-white"><Wrench size={20} className="text-accent" /> Maintenance Center</h1>
           <p className="text-sm text-slate-400">Inspection priorities, alerts, maintenance tasks, inspection history and reports. Alerts on this site come from simulated data.</p>
         </div>
-        <div className="flex gap-1 overflow-x-auto rounded-xl border border-ink-600 bg-ink-900/60 p-1" role="tablist">
+        <div className="flex gap-6 overflow-x-auto border-b border-ink-600" role="tablist">
           {tabs.map(({ id, label, icon: Icon }) => (
             <button key={id} role="tab" aria-selected={tab === id} onClick={() => setParams({ tab: id })}
-              className={`flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm transition ${tab === id ? 'bg-accent/15 text-white ring-1 ring-accent/40' : 'text-slate-400 hover:text-white'}`}>
+              className={`flex items-center gap-2 whitespace-nowrap py-2.5 font-display text-[15px] font-semibold uppercase tracking-[0.08em] transition ${tab === id ? 'text-white shadow-[inset_0_-3px_0_var(--color-accent)]' : 'text-slate-400 hover:text-white'}`}>
               <Icon size={14} /> {label}
             </button>
           ))}

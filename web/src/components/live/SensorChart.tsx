@@ -53,22 +53,22 @@ export const SensorChart = memo(function SensorChart({ sensor, history, height =
       <div style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
-            <CartesianGrid stroke="#13233f" vertical={false} />
+            <CartesianGrid stroke="#23272c" vertical={false} />
             <XAxis dataKey="t" type="number" domain={['dataMin', 'dataMax']} scale="time" tickFormatter={(v: number) => formatTime(new Date(v).toISOString())}
-              stroke="#475569" tick={{ fontSize: 10 }} minTickGap={40} />
-            <YAxis domain={domain} stroke="#475569" tick={{ fontSize: 10 }} width={48}
+              stroke="#5f666d" tick={{ fontSize: 10 }} minTickGap={40} />
+            <YAxis domain={domain} stroke="#5f666d" tick={{ fontSize: 10 }} width={48}
               tickFormatter={(v: number) => v.toFixed(Math.min(sensor.decimals, 2))} allowDataOverflow />
             <ReferenceArea y1={sensor.normalMin} y2={sensor.normalMax} fill="#2dd4bf" fillOpacity={0.07} strokeOpacity={0} />
-            {inDomain(t?.warnHigh) && <ReferenceLine y={t!.warnHigh} stroke="#facc15" strokeDasharray="4 4" label={{ value: 'warn', fill: '#facc15', fontSize: 10, position: 'insideTopRight' }} />}
-            {inDomain(t?.warnLow) && <ReferenceLine y={t!.warnLow} stroke="#facc15" strokeDasharray="4 4" label={{ value: 'warn', fill: '#facc15', fontSize: 10, position: 'insideBottomRight' }} />}
-            {inDomain(t?.critHigh) && <ReferenceLine y={t!.critHigh} stroke="#ef4444" strokeDasharray="4 4" />}
-            {inDomain(t?.critLow) && <ReferenceLine y={t!.critLow} stroke="#ef4444" strokeDasharray="4 4" />}
+            {inDomain(t?.warnHigh) && <ReferenceLine y={t!.warnHigh} stroke="#ff6b1a" strokeDasharray="4 4" label={{ value: 'warn', fill: '#ff6b1a', fontSize: 10, position: 'insideTopRight' }} />}
+            {inDomain(t?.warnLow) && <ReferenceLine y={t!.warnLow} stroke="#ff6b1a" strokeDasharray="4 4" label={{ value: 'warn', fill: '#ff6b1a', fontSize: 10, position: 'insideBottomRight' }} />}
+            {inDomain(t?.critHigh) && <ReferenceLine y={t!.critHigh} stroke="#ff2e63" strokeDasharray="4 4" />}
+            {inDomain(t?.critLow) && <ReferenceLine y={t!.critLow} stroke="#ff2e63" strokeDasharray="4 4" />}
             <Tooltip
-              contentStyle={{ background: '#0a1427', border: '1px solid #1c3053', borderRadius: 10, fontSize: 12 }}
+              contentStyle={{ background: '#16191c', border: '1px solid #2a2e33', borderRadius: 10, fontSize: 12 }}
               labelFormatter={(v) => formatTime(new Date(Number(v)).toISOString())}
               formatter={(v) => [`${formatValue(sensor, v as number)} ${sensor.unit}`, sensor.label]}
             />
-            <Line type="monotone" dataKey="v" stroke="#22d3ee" strokeWidth={1.6} dot={false} isAnimationActive={false} connectNulls={false} />
+            <Line type="monotone" dataKey="v" stroke="#d7ff3a" strokeWidth={1.6} dot={false} isAnimationActive={false} connectNulls={false} />
           </LineChart>
         </ResponsiveContainer>
       </div>
