@@ -105,30 +105,6 @@ function ProductionHall() {
   );
 }
 
-function Building({ position, size, color = '#1b2738', windows = true }: { position: [number, number, number]; size: [number, number, number]; color?: string; windows?: boolean }) {
-  const [w, h, d] = size;
-  return (
-    <group position={position}>
-      <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
-        <boxGeometry args={size} />
-        <meshStandardMaterial color={color} roughness={0.85} />
-      </mesh>
-      {windows &&
-        Array.from({ length: Math.floor(w / 2.2) }, (_, i) => (
-          <mesh key={i} position={[-w / 2 + 1.4 + i * 2.2, h * 0.6, d / 2 + 0.01]}>
-            <planeGeometry args={[1.2, 0.8]} />
-            <meshStandardMaterial color="#2a3036" emissive="#ffe7b0" emissiveIntensity={0.25} />
-          </mesh>
-        ))}
-      <mesh position={[0, h + 0.15, 0]}>
-        <boxGeometry args={[w + 0.3, 0.3, d + 0.3]} />
-        <meshStandardMaterial color="#2a2e33" />
-      </mesh>
-    </group>
-  );
-}
-
-/** Pipe running between two ground points at a given height, on simple supports. */
 function PipeRun({ from, to, y = 3, r = 0.22, color = '#2b8aa0' }: { from: [number, number]; to: [number, number]; y?: number; r?: number; color?: string }) {
   const dx = to[0] - from[0];
   const dz = to[1] - from[1];
@@ -191,14 +167,7 @@ export function SiteEnvironment({ areas }: { areas: SiteArea[] }) {
 
       <ProductionHall />
 
-      {/* Control building, warehouse, substation */}
-      <Building position={[20, 0, 34]} size={[18, 7, 9]} color="#b9bec3" />
-      <Building position={[56, 0, 30]} size={[8, 4, 6]} color="#6b7178" windows={false} />
       <SiteExtras />
-      <mesh position={[-14, 3.2, 30]}>
-        <boxGeometry args={[0.2, 6.4, 0.2]} />
-        <meshStandardMaterial color="#5f666d" />
-      </mesh>
 
       <Tank position={[50, 0, 14]} r={3.2} h={7} />
 

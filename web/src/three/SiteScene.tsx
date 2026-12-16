@@ -43,12 +43,8 @@ function CameraRig() {
     void controls.current?.setLookAt(...OVERVIEW.pos, ...OVERVIEW.target, true);
   }, [overviewRequest]);
 
-  // Fly to a site area, or to the entrance (gate, car park, office, warehouse).
+  // Fly to a site area.
   useEffect(() => {
-    if (areaRequest?.id === 'entrance') {
-      void controls.current?.setLookAt(-6, 30, 78, -14, 0, 34, true);
-      return;
-    }
     const a = areas.find((x) => x.id === areaRequest?.id);
     if (!a || !controls.current) return;
     const [cx, cz] = a.center;

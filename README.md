@@ -81,6 +81,13 @@ Notes:
 - Any Node 22 host works the same way: build with `npm ci --include=dev && npm run build`, start with `npm start`,
   and set the variables above. WebSockets must be supported (Vercel and Netlify static hosting are not suitable).
 
+## Supervisor feedback (December 2026)
+
+- The *Audit & Activity* and *Staff Management* pages were removed from the website. The server still records the audit
+  history and keeps its staff and audit API routes, but there are no pages for them.
+- Decorative site assets were removed from the 3D view: the gate and guard house, the office, the car park and vehicles,
+  the warehouse with roller shutters, the delivery truck, the trailer and the substation. The perimeter fence remains.
+
 ## Phase 6 notes
 
 - **Health of stopped machines.** A machine that is stopped, paused or offline is no longer scored (it showed 100):

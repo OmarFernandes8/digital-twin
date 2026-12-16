@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Boxes, Bot, Database, GitCompareArrows, Wrench, Power, Users, LayoutGrid, Lock, LogIn, LogOut, UserCircle2, Info, Wifi, WifiOff, ScrollText,
+  Boxes, Bot, Database, GitCompareArrows, Wrench, Power, LayoutGrid, Lock, LogIn, LogOut, UserCircle2, Info, Wifi, WifiOff,
 } from 'lucide-react';
 import { can, ROLE_LABELS, type Permission } from '@dt/shared';
 import { useAuth, useRole } from '../../store/auth';
@@ -20,8 +20,6 @@ const NAV: Array<{ to: string; label: string; icon: typeof Boxes; permissions?: 
   { to: '/compare', label: 'Comparison', icon: GitCompareArrows, permissions: ['machine:view-detail'] },
   { to: '/maintenance', label: 'Maintenance', icon: Wrench, permissions: ['alerts:view'] },
   { to: '/control', label: 'Machine Control', icon: Power, permissions: ['control:request', 'control:approve', 'scenarios:run'] },
-  { to: '/audit', label: 'Audit & Activity', icon: ScrollText, permissions: ['audit:view'] },
-  { to: '/staff', label: 'Staff Management', icon: Users, permissions: ['users:manage'] },
 ];
 
 /** Control requests waiting for a decision, for approvers. */

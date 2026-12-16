@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Eye, EyeOff, Filter, Flame, Home, List, Pause, Play, Car, PanelsTopLeft, Search, Square, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Filter, Flame, Home, List, Pause, Play, PanelsTopLeft, Search, Square, X } from 'lucide-react';
 import { actionAllowedFrom, can, CONTROL_ACTIONS, summarizeThresholds, evaluateSensor, type ControlAction, type MachineConfig, type OperatingState } from '@dt/shared';
 import { useAuth, useRole } from '../store/auth';
 import { cx } from '../lib/controls';
@@ -177,7 +177,7 @@ function QuickControls({ machine, state }: { machine: MachineConfig; state: Oper
         })}
       </div>
       {msg && <p className={`mt-2 text-[11px] ${msg.ok ? 'text-ok' : 'text-crit'}`} role="status">{msg.text}</p>}
-      <p className="mt-1.5 text-[10px] leading-snug text-slate-500">Applied at once and recorded in the audit log. This is not an emergency stop.</p>
+      <p className="mt-1.5 text-[10px] leading-snug text-slate-500">Applied at once to the simulated machine. This is not an emergency stop.</p>
     </div>
   );
 }
@@ -332,9 +332,6 @@ export function SiteOverview() {
               <span className="font-mono text-accent">{a.code}</span> {a.name}
             </button>
           ))}
-          <button className="btn-ghost py-1.5 text-xs" onClick={() => focusArea('entrance')} title="Gate, car park, office and warehouse">
-            <Car size={14} /> Entrance &amp; parking
-          </button>
           <button className={`btn-ghost py-1.5 text-xs ${listOpen ? 'border-accent/60' : ''}`} onClick={() => setListOpen((v) => !v)} aria-pressed={listOpen}>
             <List size={14} /> Machine list
           </button>
