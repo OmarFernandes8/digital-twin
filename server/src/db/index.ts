@@ -212,6 +212,17 @@ const MIGRATIONS: string[] = [
      note TEXT,
      updated_at TEXT NOT NULL
    );`,
+  // 5: expert warning limits set by an administrator
+  `CREATE TABLE limit_overrides (
+     machine_id TEXT NOT NULL,
+     sensor_key TEXT NOT NULL,
+     thresholds_json TEXT NOT NULL,
+     reason TEXT NOT NULL,
+     updated_by TEXT,
+     updated_by_name TEXT,
+     updated_at TEXT NOT NULL,
+     PRIMARY KEY (machine_id, sensor_key)
+   );`,
 ];
 
 let db: DatabaseSync | null = null;

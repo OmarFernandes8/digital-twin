@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { LiveHealth, MachineReading, ServerMessage } from '@dt/shared';
 import { api } from '../lib/api';
+import { useLimits } from './limits';
 import { useSite } from './site';
 
 export type StreamStatus = 'connecting' | 'open' | 'reconnecting';
@@ -92,6 +93,10 @@ export function connectLive(): () => void {
       }
       if (msg.type === 'controls') {
         useLive.setState({ controlsChangedAt: msg.changedAt });
+        return;
+      }
+      if (msg.type === 'limits') {
+        void useLimits.getState().load();
         return;
       }
       const states = Object.fromEntries(msg.states.map((s) => [s.id, s]));

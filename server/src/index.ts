@@ -13,10 +13,12 @@ import { seedDatasets } from './datasets/seed';
 import { ensureAnalyzed } from './datasets/analysis';
 import { alertEngine } from './alerts/engine';
 import { aiStatus } from './ai';
+import { loadLimitOverrides } from './limits';
 
 openDb();
 seedUsers();
 recoverInterrupted();
+loadLimitOverrides();
 const restored = restoreStates();
 persistStates();
 if (restored) console.log(`[state] restored the simulated state of ${restored} machines`);

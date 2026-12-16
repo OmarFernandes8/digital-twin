@@ -88,6 +88,14 @@ Notes:
 - Decorative site assets were removed from the 3D view: the gate and guard house, the office, the car park and vehicles,
   the warehouse with roller shutters, the delivery truck, the trailer and the substation. The perimeter fence remains.
 
+- **Expert warning limits** (*Warning Limits* page, administrators only). An administrator can replace the demonstration
+  warning and critical limits of any sensor with limits from professional knowledge (manufacturer data, standards, site
+  experience), with a required reason. The change is stored in the database (migration 5, `limit_overrides`), applied at once
+  to the live threshold checks, health scores, alerts, charts and the assistant, pushed to every open browser, and recorded
+  with author, before/after values and reason. *Reset to default* restores the catalogue limit. Each machine dashboard marks
+  limits set by an expert. API: `GET /api/limits` (public), `PUT`/`DELETE /api/limits/:machineId/:sensorKey` and
+  `GET /api/limits/history` (permission `limits:manage`). Recorded-data analyses stored on the server are not recomputed.
+
 ## Phase 6 notes
 
 - **Health of stopped machines.** A machine that is stopped, paused or offline is no longer scored (it showed 100):

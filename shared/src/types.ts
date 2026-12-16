@@ -208,7 +208,9 @@ export type ServerMessage =
   /** Alert counts changed; staff clients fetch the details through the API. */
   | { type: 'alerts'; open: number; critical: number; changedAt: string }
   /** Control requests changed; staff refetch them from the permission-checked API. */
-  | { type: 'controls'; changedAt: string };
+  | { type: 'controls'; changedAt: string }
+  /** Expert warning limits changed; every client refetches them from /api/limits. */
+  | { type: 'limits'; changedAt: string };
 
 /** Live health and the newest findings for one machine, computed on the server each tick. */
 export interface LiveHealth {

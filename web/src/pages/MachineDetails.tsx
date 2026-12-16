@@ -16,6 +16,7 @@ import { FindingList, HealthBadge, HealthCard } from '../components/health/Healt
 import { MachineAiPanel, MachineMaintenancePanel } from '../components/maintenance/MachinePanels';
 import { ScenarioChip } from '../components/maintenance/Bits';
 import { DatasetReplay } from '../components/replay/DatasetReplay';
+import { overrideFor, useLimits } from '../store/limits';
 import { MachineControlPanel } from '../components/controls/Controls';
 
 type LiveEvent = { machineId: string; ts: string; finding: LiveHealth['findings'][number] };
@@ -137,12 +138,24 @@ function thresholdText(s: SensorDefinition): string {
   return parts.join(' · ');
 }
 
+function ExpertNote({ machineId, sensorKey }: { machineId: string; sensorKey: string }) {
+  const o = useLimits((st) => overrideFor(st.overrides, machineId, sensorKey));
+  if (!o) return null;
+  return (
+    <div className="mt-1 text-[11px] text-accent" title={o.reason}>
+      Set by an expert ({o.updatedBy ?? 'administrator'}): {o.reason}
+    </div>
+  );
+}
+
 function SensorConfigTable({ machine }: { machine: MachineConfig }) {
   return (
     <div className="panel overflow-hidden">
       <div className="border-b border-ink-600 px-4 py-3">
         <div className="panel-title">Sensor configuration</div>
-        <div className="text-xs text-slate-500">Thresholds are configured demonstration limits, not manufacturer limits.</div>
+        <div className="text-xs text-slate-500">
+          Thresholds are configured demonstration limits, not manufacturer limits, unless marked as set by an expert.
+        </div>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
@@ -164,7 +177,10 @@ function SensorConfigTable({ machine }: { machine: MachineConfig }) {
                   {s.unitNote && <div className="mt-0.5 font-sans text-[10px] text-warn/80">{s.unitNote}</div>}
                 </td>
                 <td className="px-4 py-2.5 font-mono text-slate-300">{formatRange(s.normalMin, s.normalMax, s.unit, s.decimals)}</td>
-                <td className="px-4 py-2.5 text-xs text-slate-400">{thresholdText(s)}</td>
+                <td className="px-4 py-2.5 text-xs text-slate-400">
+                  {thresholdText(s)}
+                  <ExpertNote machineId={machine.id} sensorKey={s.key} />
+                </td>
                 <td className="px-4 py-2.5 text-xs text-slate-500">{s.dependsOn?.basis ?? 'Random variation around the nominal value'}</td>
               </tr>
             ))}

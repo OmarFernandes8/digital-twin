@@ -18,6 +18,7 @@ const Control = page(() => import('./pages/Control'), 'Control');
 const AiCenter = page(() => import('./pages/AiCenter'), 'AiCenter');
 const Comparison = page(() => import('./pages/Comparison'), 'Comparison');
 const Maintenance = page(() => import('./pages/Maintenance'), 'Maintenance');
+const Limits = page(() => import('./pages/Limits'), 'Limits');
 
 export default function App() {
   return (
@@ -35,6 +36,7 @@ export default function App() {
           <Route path="compare" element={<Comparison />} />
           <Route path="maintenance" element={<Maintenance />} />
           <Route path="control" element={<Control />} />
+          <Route path="limits" element={<Limits />} />
           <Route path="profile" element={<Profile />} />
           <Route path="*" element={<NotFound />} />
         </Route>

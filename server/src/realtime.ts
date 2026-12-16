@@ -6,6 +6,7 @@ import type { Simulator } from './simulation/engine';
 import { liveAnalysis } from './analysis/live';
 import { alertEngine } from './alerts/engine';
 import { onControlsChange } from './controls/service';
+import { onLimitsChange } from './limits';
 
 /**
  * Pushes readings and machine states to every connected browser over /ws.
@@ -41,6 +42,9 @@ export function attachRealtime(server: Server, sim: Simulator): WebSocketServer 
 
   // A change signal only; requests are fetched from the permission-checked REST routes.
   onControlsChange(() => broadcast({ type: 'controls', changedAt: new Date().toISOString() }));
+
+  // Expert limits changed: every client refetches them.
+  onLimitsChange(() => broadcast({ type: 'limits', changedAt: new Date().toISOString() }));
 
   // Drop connections that stop answering pings.
   const heartbeat = setInterval(() => {

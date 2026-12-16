@@ -1,7 +1,8 @@
 import { create } from 'zustand';
-import type { MachineConfig, MachineRuntimeState, SiteArea } from '@dt/shared';
+import { withLimits, type MachineConfig, type MachineRuntimeState, type SiteArea } from '@dt/shared';
 import { endpoints } from '../lib/api';
 import { connectLive } from './live';
+import { useLimits } from './limits';
 import { NO_FILTERS, type SiteFilters } from '../lib/health';
 
 export type Connection = 'connecting' | 'online' | 'offline';
@@ -61,7 +62,7 @@ export const useSite = create<SiteState>((set, get) => ({
       set({
         name: site.name,
         areas: site.areas,
-        machines: site.machines,
+        machines: withLimits(site.machines, useLimits.getState().overrides),
         states: indexStates(site.states),
         connection: 'online',
         lastSync: new Date().toISOString(),
@@ -95,5 +96,6 @@ export const useSite = create<SiteState>((set, get) => ({
 /** Loads the site configuration once, then keeps states current through the realtime stream. */
 export function startSiteSync(): () => void {
   void useSite.getState().load();
+  void useLimits.getState().load();
   return connectLive();
 }
